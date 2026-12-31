@@ -1213,7 +1213,7 @@ var sm,sre=/(\d+(?:\.\d+)?)\s*分/g;
 while((sm=sre.exec(body))!==null){
 if(parseFloat(sm[1])>moduleScore){return "分值标注异常（出现"+sm[1]+"分，超过本模块"+moduleScore+"分）";}
 }
-var rm=body.match(/(?:全文|语言流畅|语言|内容|字数|结构|表达)[^。\n]{0,12}?(\d+(?:\.\d+)?)\s*分/);
+var rm=body.match(/(?:全文|语言流畅|字数符合|结构完整)[^。\n]{0,12}?(\d+(?:\.\d+)?)\s*分/);
 if(rm&&parseFloat(rm[1])>=10){return "题干内混入评分细则分值（"+rm[0]+"）";}
 }
 var lines=body.split("\n").filter(function(l){return l.trim();});
