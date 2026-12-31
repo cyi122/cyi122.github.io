@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>教师助手 · 内测原型</title>
+<style>
+:root{
+  --bg:#f5f5f7;--card:#fff;--text:#1d1d1f;--muted:#6e6e73;--line:#e5e5ea;
+  --accent:#0071e3;--accent-soft:#e8f2fe;--ok:#248a3d;--warn:#b25000;--warn-bg:#fff4e5;
+  --chip:#f0f0f3;--input:#fbfbfd;--shadow:0 4px 24px rgba(0,0,0,.06);
+  --glass:rgba(255,255,255,.78);
+}
+html[data-theme="dark"]{
+  --bg:#000;--card:#1c1c1e;--text:#f5f5f7;--muted:#a1a1a6;--line:#38383a;
+  --accent:#2997ff;--accent-soft:#12365c;--ok:#30d158;--warn:#ff9f0a;--warn-bg:#3a2a10;
+  --chip:#2c2c2e;--input:#2c2c2e;--shadow:0 4px 24px rgba(0,0,0,.4);
+  --glass:rgba(28,28,30,.78);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:16px;line-height:1.55;padding-bottom:96px}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 8px}
+header.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 4px 18px}
+h1{font-size:34px;line-height:1.15;margin:0;letter-spacing:-.02em}
+.sub{color:var(--muted);margin-top:6px;font-size:15px}
+.badge{display:inline-block;background:var(--accent-soft);color:var(--accent);
+  font-size:13px;font-weight:600;border-radius:999px;padding:3px 10px;margin-top:10px}
+.theme-btn{flex:none;border:1px solid var(--line);background:var(--card);color:var(--text);
+  border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer;box-shadow:var(--shadow)}
+section.page{display:none}
+section.page.active{display:block}
+.card{background:var(--card);border-radius:20px;padding:18px;margin:0 0 16px;box-shadow:var(--shadow)}
+.card h2{font-size:20px;margin:0 0 4px;letter-spacing:-.01em}
+.card h3{font-size:16px;margin:18px 0 8px}
+.hint{color:var(--muted);font-size:14px;margin:4px 0 10px}
+.note{background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px;margin-top:10px}
+label.f{display:block;font-size:14px;color:var(--muted);margin:14px 0 6px;font-weight:600}
+select,input[type=text],input[type=number],textarea{
+  width:100%;border:1px solid var(--line);background:var(--input);color:var(--text);
+  border-radius:12px;padding:12px 14px;font-size:16px;font-family:inherit;outline:none}
+select:focus,input:focus,textarea:focus{border-color:var(--accent)}
+textarea{resize:vertical;min-height:64px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:520px){.grid2{grid-template-columns:1fr 1fr;gap:10px}h1{font-size:30px}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{border:none;background:var(--chip);color:var(--text);border-radius:999px;
+  padding:7px 12px;font-size:14px;cursor:pointer}
+.chip:active{opacity:.7}
+.count{text-align:right;color:var(--muted);font-size:13px;margin-top:4px}
+.typecards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+@media(max-width:520px){.typecards{grid-template-columns:1fr}}
+.tcard{border:1.5px solid var(--line);border-radius:16px;padding:12px 14px;cursor:pointer;display:block;margin:0}
+.tcard input{margin-right:8px;accent-color:var(--accent);width:18px;height:18px;vertical-align:-3px}
+.tcard b{font-size:15px}
+.tcard span{display:block;color:var(--muted);font-size:13px;margin-top:3px}
+.tcard.on{border-color:var(--accent);background:var(--accent-soft)}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.preset{border:1.5px solid var(--line);background:var(--card);color:var(--text);
+  border-radius:999px;padding:8px 16px;font-size:15px;cursor:pointer}
+.preset.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft);font-weight:600}
+.alloc-row{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:10px;align-items:end;
+  padding:12px 0;border-bottom:1px solid var(--line)}
+.alloc-row:last-of-type{border-bottom:none}
+.alloc-name{font-weight:600;padding-bottom:12px}
+.alloc-row label{font-size:13px;color:var(--muted);display:block;margin-bottom:5px}
+.alloc-row input{text-align:center;padding:10px 6px}
+.alloc-sum{display:flex;justify-content:space-between;align-items:center;margin-top:14px;
+  font-size:16px;font-weight:600}
+.alloc-msg{font-size:14px;margin-top:6px;min-height:22px}
+.alloc-msg.bad{color:var(--warn)}
+.alloc-msg.good{color:var(--ok)}
+.btn{display:block;width:100%;border:none;background:var(--accent);color:#fff;
+  font-size:17px;font-weight:600;border-radius:14px;padding:15px;margin-top:18px;cursor:pointer}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn2{display:inline-block;border:1px solid var(--line);background:var(--card);color:var(--accent);
+  font-size:15px;font-weight:600;border-radius:12px;padding:10px 16px;cursor:pointer;margin:8px 8px 0 0}
+.result{display:none}
+.result.show{display:block}
+.paper{background:var(--input);border:1px solid var(--line);border-radius:16px;
+  padding:18px;white-space:pre-wrap;word-break:break-word;font-size:15.5px;line-height:1.75}
+.paper.big{font-size:21px;line-height:1.9}
+.switch-row{display:flex;align-items:center;gap:10px;margin:14px 0 4px;font-size:15px}
+.switch-row input{width:20px;height:20px;accent-color:var(--accent)}
+.list-item{padding:14px 0;border-bottom:1px solid var(--line)}
+.list-item:last-child{border-bottom:none}
+.list-item .t{font-weight:600}
+.list-item .m{color:var(--muted);font-size:14px;margin-top:2px}
+.empty{color:var(--muted);text-align:center;padding:28px 0}
+.req-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.req-actions select{width:auto;padding:7px 10px;font-size:14px;border-radius:10px}
+.vote{border:none;background:var(--accent-soft);color:var(--accent);border-radius:999px;
+  padding:7px 14px;font-size:14px;font-weight:600;cursor:pointer}
+.del{border:none;background:none;color:var(--warn);font-size:14px;cursor:pointer;padding:7px 4px}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:18px 0 8px}
+nav.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:50;
+  background:var(--glass);backdrop-filter:saturate(180%) blur(20px);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);
+  border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabbar .inner{max-width:760px;margin:0 auto;display:flex}
+nav.tabbar button{flex:1;border:none;background:none;color:var(--muted);
+  font-size:13px;padding:10px 2px 8px;cursor:pointer;font-family:inherit}
+nav.tabbar button .ic{display:block;font-size:21px;line-height:1.2}
+nav.tabbar button.on{color:var(--accent);font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>教师助手</h1>
+      <div class="sub">出卷 · 分层作业 · 班级文案</div>
+      <span class="badge">内测原型</span>
+    </div>
+    <button class="theme-btn" id="themeBtn" type="button">深色</button>
+  </header>
+
+  <!-- 出卷 -->
+  <section class="page active" id="page-exam">
+    <div class="card">
+      <h2>出卷出练习</h2>
+      <p class="hint">学科：语文 · 内测仅语文</p>
+
+      <div class="grid2">
+        <div>
+          <label class="f" for="city">所在城市</label>
+          <select id="city">
+            <option value="">请选择</option>
+            <option value="盐城市" selected>盐城市</option>
+          </select>
+        </div>
+        <div>
+          <label class="f" for="version">教材版本</label>
+          <select id="version">
+            <option>统编版（人教版）</option>
+            <option>苏教版</option>
+            <option>北师大版</option>
+            <option>冀教版</option>
+            <option value="其他版">其他版（自定义）</option>
+          </select>
+        </div>
+      </div>
+      <div id="cityNote" class="note">盐城市小学语文为统编版（人教版），依据2024-2025学年征订通知，自动匹配仅供参考，请确认。版本可手动改。</div>
+      <div id="customVersionWrap" style="display:none">
+        <label class="f" for="customVersion">自定义版本名称</label>
+        <input type="text" id="customVersion" placeholder="如：湘教版">
+      </div>
+
+      <div class="grid2">
+        <div>
+          <label class="f" for="grade">年级</label>
+          <select id="grade">
+            <option value="1">一年级</option><option value="2" selected>二年级</option>
+            <option value="3">三年级</option><option value="4">四年级</option>
+            <option value="5">五年级</option><option value="6">六年级</option>
+          </select>
+        </div>
+        <div>
+          <label class="f" for="term">册别</label>
+          <select id="term"><option>上册</option><option>下册</option></select>
+        </div>
+        <div>
+          <label class="f" for="unit">单元 / 范围</label>
+          <select id="unit">
+            <option>第一单元</option><option>第二单元</option><option>第三单元</option>
+            <option>第四单元</option><option>第五单元</option><option>第六单元</option>
+            <option>第七单元</option><option>第八单元</option><option selected>全册（期末）</option>
+          </select>
+        </div>
+        <div>
+          <label class="f" for="difficulty">难度</label>
+          <select id="difficulty"><option>基础</option><option selected>适中</option><option>提高</option></select>
+        </div>
+      </div>
+
+      <label class="f" for="contextTheme">情境主题（整卷贯穿）</label>
+      <input type="text" id="contextTheme" value="盐城湿地小探险" placeholder="如：校园读书节、盐城湿地小探险">
+      <div class="chips" id="contextChips"></div>
+
+      <h3>情境化新题型</h3>
+      <p class="hint">题型库 2026 秋季版 · 更新于2026年12月31日，人工维护、非实时抓取</p>
+      <div class="typecards" id="typeCards"></div>
+
+      <h3>模块分值与题量</h3>
+      <div class="presets" id="presets">
+        <button type="button" class="preset on" data-preset="100">期末卷 100 分</button>
+        <button type="button" class="preset" data-preset="50">单元测 50 分</button>
+        <button type="button" class="preset" data-preset="30">小练习 30 分</button>
+      </div>
+      <div id="allocRows"></div>
+      <div class="alloc-sum"><span id="allocTotal">总分 100 · 共 16 题</span><span id="allocTarget">目标 100 分</span></div>
+      <div class="alloc-msg good" id="allocMsg">分值已对齐，可以生成。</div>
+
+      <label class="f" for="examExtra">补充具体要求（可选）</label>
+      <textarea id="examExtra" maxlength="200" placeholder="如：多考第三单元生字、阅读选短一点、不要看图写话"></textarea>
+      <div class="chips" data-chips-for="examExtra"></div>
+      <div class="count"><span id="examExtraCount">0</span>/200</div>
+
+      <button class="btn" id="genPaperBtn" type="button">生成示例试卷</button>
+      <p class="hint" style="margin-top:10px">内测原型 · 示例生成，正式版由智谱 GLM 生成。示例内容请老师核对字词与课文范围。</p>
+    </div>
+
+    <div class="card result" id="paperResult">
+      <h2>试卷预览</h2>
+      <p class="hint" id="paperEcho"></p>
+      <div class="paper" id="paperBody"></div>
+      <label class="switch-row"><input type="checkbox" id="showAnswers"> 显示参考答案</label>
+      <div class="paper" id="paperAnswers" style="display:none;margin-top:10px"></div>
+      <button class="btn2" id="copyPaperBtn" type="button">复制试卷</button>
+      <button class="btn2" id="downloadPaperBtn" type="button">下载 txt</button>
+    </div>
+  </section>
+
+  <!-- 分层作业 -->
+  <section class="page" id="page-layered">
+    <div class="card">
+      <h2>分层作业</h2>
+      <p class="hint">同一篇课文，A / B / C 三档 + 特需支持版</p>
+      <label class="f" for="lessonTitle">课文题目</label>
+      <input type="text" id="lessonTitle" placeholder="如：小蝌蚪找妈妈">
+      <div class="grid2">
+        <div>
+          <label class="f" for="layerGrade">年级</label>
+          <select id="layerGrade">
+            <option value="1">一年级</option><option value="2" selected>二年级</option>
+            <option value="3">三年级</option><option value="4">四年级</option>
+            <option value="5">五年级</option><option value="6">六年级</option>
+          </select>
+        </div>
+        <div>
+          <label class="f" for="layerFocus">侧重</label>
+          <select id="layerFocus"><option>生字词语</option><option>朗读理解</option><option>写话表达</option><option selected>综合</option></select>
+        </div>
+      </div>
+      <label class="f" for="layerExtra">补充具体要求（可选）</label>
+      <textarea id="layerExtra" maxlength="200" placeholder="如：C档题量减半、特需版加拼音标注"></textarea>
+      <div class="chips" data-chips-for="layerExtra"></div>
+      <div class="count"><span id="layerExtraCount">0</span>/200</div>
+      <button class="btn" id="genLayerBtn" type="button">生成分层作业示例</button>
+      <p class="hint" style="margin-top:10px">内测原型 · 示例生成，正式版由智谱 GLM 生成。</p>
+    </div>
+    <div class="card result" id="layerResult">
+      <h2>作业预览</h2>
+      <p class="hint" id="layerEcho"></p>
+      <div class="paper" id="layerBody"></div>
+      <h3>特需支持版（大字预览）</h3>
+      <div class="paper big" id="layerSpecial"></div>
+      <button class="btn2" id="copyLayerBtn" type="button">复制全部</button>
+      <button class="btn2" id="downloadLayerBtn" type="button">下载 txt</button>
+    </div>
+  </section>
+
+  <!-- 班级文案 -->
+  <section class="page" id="page-copy">
+    <div class="card">
+      <h2>班级文案</h2>
+      <p class="hint">通知 / 评语 / 观察记录 / 家长沟通，一次给多个版本</p>
+      <label class="f" for="copyType">文案类型</label>
+      <select id="copyType">
+        <option>班级通知</option><option>学生评语</option>
+        <option>观察记录</option><option>家长沟通</option>
+      </select>
+      <label class="f" for="copyTopic">主题 / 事项</label>
+      <input type="text" id="copyTopic" placeholder="如：周五下午大扫除，请带抹布">
+      <label class="f" for="copyExtra">补充具体要求（可选）</label>
+      <textarea id="copyExtra" maxlength="200" placeholder="如：语气委婉、200字以内、带上周五截止"></textarea>
+      <div class="chips" data-chips-for="copyExtra"></div>
+      <div class="count"><span id="copyExtraCount">0</span>/200</div>
+      <button class="btn" id="genCopyBtn" type="button">生成文案示例</button>
+      <p class="hint" style="margin-top:10px">内测原型 · 示例生成，正式版由智谱 GLM 生成。请勿填入学生真实姓名等隐私信息。</p>
+    </div>
+    <div class="card result" id="copyResult">
+      <h2>文案预览</h2>
+      <p class="hint" id="copyEcho"></p>
+      <div class="paper" id="copyBody"></div>
+      <button class="btn2" id="copyCopyBtn" type="button">复制全部</button>
+      <button class="btn2" id="downloadCopyBtn" type="button">下载 txt</button>
+    </div>
+  </section>
+
+  <!-- 历史 -->
+  <section class="page" id="page-history">
+    <div class="card">
+      <h2>生成历史</h2>
+      <p class="hint">记录保存在本机浏览器（localStorage）</p>
+      <div id="historyList"></div>
+      <button class="btn2" id="clearHistoryBtn" type="button">清空历史</button>
+    </div>
+  </section>
+
+  <!-- 需求记账 -->
+  <section class="page" id="page-requests">
+    <div class="card">
+      <h2>需求记账</h2>
+      <p class="hint">谁提的、一周几次、手工要多久——攒够了再决定做不做</p>
+      <label class="f" for="reqWho">谁提的</label>
+      <input type="text" id="reqWho" placeholder="如：二年级王老师">
+      <label class="f" for="reqWhat">想要什么功能</label>
+      <input type="text" id="reqWhat" placeholder="如：听写自动出词表">
+      <div class="grid2">
+        <div>
+          <label class="f" for="reqFreq">一周几次</label>
+          <input type="number" id="reqFreq" min="0" value="1">
+        </div>
+        <div>
+          <label class="f" for="reqMinutes">手工耗时（分钟/次）</label>
+          <input type="number" id="reqMinutes" min="0" value="30">
+        </div>
+      </div>
+      <label class="f" for="reqStatus">状态</label>
+      <select id="reqStatus">
+        <option>待评估</option><option>已排期</option><option>已上线</option><option>暂不做</option>
+      </select>
+      <button class="btn" id="addReqBtn" type="button">记一笔</button>
+    </div>
+    <div class="card">
+      <h2>需求清单</h2>
+      <div id="reqList"></div>
+    </div>
+  </section>
+
+  <footer>教师助手 · 内测原型<br>智谱 GLM · 内测</footer>
+</div>
+
+<nav class="tabbar">
+  <div class="inner">
+    <button type="button" data-page="exam" class="on"><span class="ic">✎</span>出卷</button>
+    <button type="button" data-page="layered"><span class="ic">☰</span>分层</button>
+    <button type="button" data-page="copy"><span class="ic">✉</span>文案</button>
+    <button type="button" data-page="history"><span class="ic">◷</span>历史</button>
+    <button type="button" data-page="requests"><span class="ic">☆</span>需求</button>
+  </div>
+</nav>
+
+<script>
+"use strict";
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function store(key,val){
+  try{
+    if(val===undefined){var v=localStorage.getItem(key);return v?JSON.parse(v):null;}
+    localStorage.setItem(key,JSON.stringify(val));
+  }catch(e){return null;}
+}
+function nowStr(){
+  var d=new Date();
+  function p(n){return (n<10?"0":"")+n;}
+  return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes());
+}
+
+/* 主题 */
+function applyTheme(t){
+  document.documentElement.setAttribute("data-theme",t);
+  $("themeBtn").textContent = t==="dark" ? "浅色" : "深色";
+  store("teacher-theme",t);
+}
+applyTheme(store("teacher-theme")||"light");
+$("themeBtn").addEventListener("click",function(){
+  var cur=document.documentElement.getAttribute("data-theme");
+  applyTheme(cur==="dark"?"light":"dark");
+});
+
+/* 底部标签 */
+var tabBtns=document.querySelectorAll("nav.tabbar button");
+tabBtns.forEach(function(btn){
+  btn.addEventListener("click",function(){
+    tabBtns.forEach(function(b){b.classList.remove("on");});
+    btn.classList.add("on");
+    document.querySelectorAll("section.page").forEach(function(s){s.classList.remove("active");});
+    $("page-"+btn.getAttribute("data-page")).classList.add("active");
+    window.scrollTo(0,0);
+  });
+});
+
+/* 历史 */
+function addHistory(type,title){
+  var list=store("teacher-history")||[];
+  list.unshift({type:type,title:title,time:nowStr()});
+  store("teacher-history",list.slice(0,100));
+  renderHistory();
+}
+function renderHistory(){
+  var list=store("teacher-history")||[];
+  var box=$("historyList");
+  if(!list.length){box.innerHTML='<div class="empty">还没有生成记录</div>';return;}
+  box.innerHTML=list.map(function(h){
+    return '<div class="list-item"><div class="t">'+esc(h.title)+'</div>'+
+      '<div class="m">'+esc(h.type)+' · '+esc(h.time)+'</div></div>';
+  }).join("");
+}
+$("clearHistoryBtn").addEventListener("click",function(){
+  store("teacher-history",[]);renderHistory();
+});
+renderHistory();
+
+/* 快捷标签 + 字数 */
+var CHIP_SETS={
+  examExtra:["多考本单元生字","阅读选短一点","不要看图写话","情境用盐城湿地","增加口语交际"],
+  layerExtra:["C档题量减半","特需版加拼音标注","A档加拓展题","作业控制在20分钟内"],
+  copyExtra:["语气委婉","200字以内","带上截止时间","分条列清"]
+};
+document.querySelectorAll("[data-chips-for]").forEach(function(box){
+  var targetId=box.getAttribute("data-chips-for");
+  (CHIP_SETS[targetId]||[]).forEach(function(text){
+    var b=document.createElement("button");
+    b.type="button";b.className="chip";b.textContent=text;
+    b.addEventListener("click",function(){
+      var ta=$(targetId),cur=ta.value.trim();
+      if(cur.indexOf(text)>=0){
+        ta.value=cur.replace(text,"").replace(/^[、，\s]+|[、，\s]+$/g,"").replace(/[、，]{2,}/g,"、");
+      }else{
+        ta.value=(cur?cur+"、":"")+text;
+      }
+      ta.dispatchEvent(new Event("input"));
+    });
+    box.appendChild(b);
+  });
+});
+["examExtra","layerExtra","copyExtra"].forEach(function(id){
+  $(id).addEventListener("input",function(){
+    $(id+"Count").textContent=$(id).value.length;
+  });
+});
+
+/* 情境主题快捷 */
+["盐城湿地小探险","校园读书节","跟着课本去旅行","小小气象站","传统节日大闯关"].forEach(function(t){
+  var b=document.createElement("button");
+  b.type="button";b.className="chip";b.textContent=t;
+  b.addEventListener("click",function(){$("contextTheme").value=t;});
+  $("contextChips").appendChild(b);
+});
+
+/* 城市与教材版本 */
+$("city").addEventListener("change",function(){
+  if($("city").value==="盐城市"){
+    $("version").value="统编版（人教版）";
+    $("cityNote").style.display="block";
+    $("cityNote").textContent="盐城市小学语文为统编版（人教版），依据2024-2025学年征订通知，自动匹配仅供参考，请确认。版本可手动改。";
+  }else{
+    $("cityNote").style.display="none";
+  }
+  syncCustomVersion();
+});
+$("version").addEventListener("change",function(){
+  syncCustomVersion();
+  if($("city").value==="盐城市" && $("version").value!=="统编版（人教版）"){
+    $("cityNote").style.display="block";
+    $("cityNote").textContent="已手动改教材版本（盐城自动匹配为统编版（人教版），依据2024-2025学年征订通知，仅供参考）。";
+  }
+});
+function syncCustomVersion(){
+  $("customVersionWrap").style.display = $("version").value==="其他版" ? "block" : "none";
+}
+function currentVersion(){
+  if($("version").value==="其他版"){
+    return $("customVersion").value.trim()||"其他版";
+  }
+  return $("version").value;
+}
+
+/* 题型卡 */
+var TYPE_CARDS=[
+  ["情境贯穿整卷","一个主题串起全卷题目"],
+  ["非连续性文本","票据、通知、图表里提取信息"],
+  ["表格整理","多音字整理表、人物盘点表"],
+  ["口语交际","看情境说一说、问一问"],
+  ["观察提纲+写话","先列提纲，再写几句话"],
+  ["课文人物盘点","梳理本册人物与事件"],
+  ["词句段运用","在情境中用词造句"]
+];
+TYPE_CARDS.forEach(function(pair,i){
+  var lab=document.createElement("label");
+  lab.className="tcard"+(i<4?" on":"");
+  lab.innerHTML='<input type="checkbox" value="'+esc(pair[0])+'"'+(i<4?" checked":"")+'>'+
+    "<b>"+esc(pair[0])+"</b><span>"+esc(pair[1])+"</span>";
+  lab.querySelector("input").addEventListener("change",function(e){
+    lab.classList.toggle("on",e.target.checked);
+  });
+  $("typeCards").appendChild(lab);
+});
+function selectedTypes(){
+  var out=[];
+  document.querySelectorAll("#typeCards input:checked").forEach(function(c){out.push(c.value);});
+  return out;
+}
+
+/* 模块分值与题量 */
+var MODULES=["积累与运用","阅读与鉴赏","表达与交流"];
+var PRESETS={
+  "100":[[40,8],[35,6],[25,2]],
+  "50":[[20,4],[18,4],[12,1]],
+  "30":[[12,3],[10,3],[8,1]]
+};
+var targetScore=100;
+MODULES.forEach(function(name,i){
+  var row=document.createElement("div");
+  row.className="alloc-row";
+  row.innerHTML='<div class="alloc-name">'+esc(name)+'</div>'+
+    '<div><label>分值</label><input type="number" min="0" id="allocScore'+i+'" value="0"></div>'+
+    '<div><label>题数</label><input type="number" min="0" id="allocCount'+i+'" value="0"></div>';
+  $("allocRows").appendChild(row);
+});
+function applyPreset(key){
+  targetScore=parseInt(key,10);
+  PRESETS[key].forEach(function(pair,i){
+    $("allocScore"+i).value=pair[0];
+    $("allocCount"+i).value=pair[1];
+  });
+  document.querySelectorAll("#presets .preset").forEach(function(b){
+    b.classList.toggle("on",b.getAttribute("data-preset")===key);
+  });
+  updateAlloc();
+}
+document.querySelectorAll("#presets .preset").forEach(function(b){
+  b.addEventListener("click",function(){applyPreset(b.getAttribute("data-preset"));});
+});
+function readAlloc(){
+  return MODULES.map(function(name,i){
+    return {name:name,
+      score:Math.max(0,parseInt($("allocScore"+i).value,10)||0),
+      count:Math.max(0,parseInt($("allocCount"+i).value,10)||0)};
+  });
+}
+function updateAlloc(){
+  var alloc=readAlloc();
+  var total=alloc.reduce(function(s,a){return s+a.score;},0);
+  var questions=alloc.reduce(function(s,a){return s+a.count;},0);
+  $("allocTotal").textContent="总分 "+total+" · 共 "+questions+" 题";
+  $("allocTarget").textContent="目标 "+targetScore+" 分";
+  var msg=$("allocMsg"),diff=targetScore-total,ok=true;
+  if(diff>0){msg.textContent="还差 "+diff+" 分，补齐后才能生成。";ok=false;}
+  else if(diff<0){msg.textContent="超出 "+(-diff)+" 分，减掉后才能生成。";ok=false;}
+  else if(questions===0){msg.textContent="总题数为 0，请至少设置一道题。";ok=false;}
+  else if(alloc.some(function(a){return (a.score===0)!==(a.count===0);})){
+    msg.textContent="有模块分值与题数不一致：不用该模块请分值、题数都设为 0。";ok=false;}
+  else{msg.textContent="分值已对齐，可以生成。模块为 0 分视为不用该模块。";}
+  msg.className="alloc-msg "+(ok?"good":"bad");
+  $("genPaperBtn").disabled=!ok;
+  return ok;
+}
+MODULES.forEach(function(_,i){
+  $("allocScore"+i).addEventListener("input",updateAlloc);
+  $("allocCount"+i).addEventListener("input",updateAlloc);
+});
+applyPreset("100");
+
+/* 复制与下载 */
+function copyText(text){
+  function fallback(){
+    var ta=document.createElement("textarea");
+    ta.value=text;document.body.appendChild(ta);ta.select();
+    try{document.execCommand("copy");alert("已复制");}
+    catch(e){alert("复制失败，请长按文本手动复制");}
+    document.body.removeChild(ta);
+  }
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){alert("已复制");},fallback);
+  }else{fallback();}
+}
+function downloadText(filename,text){
+  var blob=new Blob([text],{type:"text/plain;charset=utf-8"});
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download=filename;
+  document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);
+}
+function splitScore(total,count){
+  var base=Math.floor(total/count),rest=total-base*count,out=[];
+  for(var i=0;i<count;i++){out.push(base+(i<rest?1:0));}
+  return out;
+}
+
+/* 生成示例试卷 */
+var lastPaper="",lastAnswers="";
+var GRADE_NAMES=["","一年级","二年级","三年级","四年级","五年级","六年级"];
+var QUESTION_TEMPLATES={
+  "积累与运用":[
+    "在「{ctx}」的情境中读一读下面的词语，把带点字的正确读音写在括号里。（示例题）",
+    "把下面的生字宝宝送回它在「{ctx}」中的家：选字填空，并各组一个词。（示例题）",
+    "整理小能手：把本册学过的多音字填进表格，再各读一遍。（表格整理·示例题）",
+    "照样子，用上本单元学过的词语，把「{ctx}」中的一句话写完整。（词句段运用·示例题）",
+    "课文人物盘点：从本册课文里选一位你喜欢的人物，写出他（她）做的一件事。（示例题）",
+    "读一读「{ctx}」活动通知（非连续性文本），圈出时间、地点和要带的东西。（示例题）",
+    "把下面的句子补充完整，并加上合适的标点。（示例题）",
+    "按课文内容填空：本册古诗中你最喜欢的一句是____，我喜欢它是因为____。（示例题）"
+  ],
+  "阅读与鉴赏":[
+    "阅读短文《{ctx}见闻》（示例选文），回答：短文写了哪几个地方？用横线画出来。",
+    "读短文后填表：把短文中的人物、时间、地点整理到表格里。（表格整理·示例题）",
+    "短文中加点的词语是什么意思？联系上下文选一选。（示例题）",
+    "如果你也参加「{ctx}」，你最想看什么？结合短文说一说理由。（示例题）",
+    "给短文选一个合适的题目，并说说为什么。（示例题）",
+    "读一读活动票据（非连续性文本），回答：活动几点开始？一共要带几样东西？（示例题）"
+  ],
+  "表达与交流":[
+    "口语交际：向同桌介绍「{ctx}」中你最喜欢的一处地方，说清样子和理由。（口语交际·示例题）",
+    "观察提纲+写话：先列出观察提纲（看什么、什么样、像什么），再写几句连贯的话。（示例题）",
+    "看图写话：仔细看图，把图中的人物、地点和发生的事写清楚。（示例题）"
+  ]
+};
+$("genPaperBtn").addEventListener("click",function(){
+  if(!updateAlloc()){return;}
+  var grade=GRADE_NAMES[parseInt($("grade").value,10)];
+  var version=currentVersion();
+  var ctx=$("contextTheme").value.trim()||"校园生活";
+  var types=selectedTypes();
+  var extra=$("examExtra").value.trim();
+  var alloc=readAlloc().filter(function(a){return a.score>0&&a.count>0;});
+  var title=version+grade+$("term").value+"语文"+($("unit").value==="全册（期末）"?"期末模拟":$("unit").value+"练习");
+  var lines=[title,
+    "所在城市："+($("city").value||"未选择")+" · 教材版本："+version+" · 难度："+$("difficulty").value,
+    "情境主题："+ctx+" · 总分："+targetScore+" 分",
+    "选用题型："+(types.length?types.join("、"):"（未选）"),
+    "内测原型 · 示例生成，正式版由智谱 GLM 生成，请老师核对字词与课文范围。",""];
+  var answerLines=["参考答案（示例）",""];
+  var sectionNames=["一","二","三"];
+  alloc.forEach(function(mod,si){
+    lines.push(sectionNames[si]+"、"+mod.name+"（"+mod.score+" 分，共 "+mod.count+" 题）");
+    var scores=splitScore(mod.score,mod.count);
+    var templates=QUESTION_TEMPLATES[mod.name];
+    for(var q=0;q<mod.count;q++){
+      var text=templates[q%templates.length].split("{ctx}").join(ctx);
+      lines.push((q+1)+". "+text+"（"+scores[q]+" 分）");
+      answerLines.push(mod.name+" 第"+(q+1)+"题：示例答案，正式版由智谱 GLM 按评分标准生成。");
+    }
+    lines.push("");
+    answerLines.push("");
+  });
+  if(extra){lines.push("已按您的补充要求："+extra+"（示例暂未按此调整，正式版由智谱 GLM 执行）");}
+  lastPaper=lines.join("\n");
+  lastAnswers=answerLines.join("\n");
+  $("paperBody").textContent=lastPaper;
+  $("paperAnswers").textContent=lastAnswers;
+  $("paperEcho").textContent=extra?("已按您的补充要求："+extra):"未填写补充要求";
+  $("paperResult").classList.add("show");
+  $("paperResult").scrollIntoView({behavior:"smooth"});
+  addHistory("出卷",title);
+});
+$("showAnswers").addEventListener("change",function(){
+  $("paperAnswers").style.display=$("showAnswers").checked?"block":"none";
+});
+$("copyPaperBtn").addEventListener("click",function(){
+  copyText(lastPaper+($("showAnswers").checked?"\n\n"+lastAnswers:""));
+});
+$("downloadPaperBtn").addEventListener("click",function(){
+  downloadText("教师助手-示例试卷.txt",lastPaper+"\n\n"+lastAnswers);
+});
+
+/* 分层作业 */
+var lastLayer="";
+$("genLayerBtn").addEventListener("click",function(){
+  var lesson=$("lessonTitle").value.trim()||"（未填课文）";
+  var grade=GRADE_NAMES[parseInt($("layerGrade").value,10)];
+  var focus=$("layerFocus").value;
+  var extra=$("layerExtra").value.trim();
+  var body=[
+    "《"+lesson+"》分层作业（"+grade+" · 侧重："+focus+"）",
+    "内测原型 · 示例生成，正式版由智谱 GLM 生成。","",
+    "【A 档 · 提高】",
+    "1. 有感情地朗读课文，圈出你觉得写得好的词句，抄写一句并说说好在哪里。",
+    "2. 仿照课文的写法，写 3-5 句话介绍你熟悉的一个地方。",
+    "3. 拓展阅读一篇同主题短文，完成表格整理。","",
+    "【B 档 · 巩固】",
+    "1. 朗读课文两遍，给生字注音并各组一个词。",
+    "2. 按课文内容填空，理清事情的先后顺序。",
+    "3. 选两个词语各写一句话。","",
+    "【C 档 · 基础】",
+    "1. 跟读课文，认读本课生字。",
+    "2. 描红生字，每个写两遍。",
+    "3. 看图说一句话：图里有谁？在做什么？"
+  ];
+  if(extra){body.push("","已按您的补充要求："+extra+"（示例暂未按此调整，正式版由智谱 GLM 执行）");}
+  var special=[
+    "《"+lesson+"》特需支持版",
+    "1. 跟老师读一读课文。",
+    "2. 认一认这几个生字宝宝。",
+    "3. 描一描，写一写。",
+    "4. 看图说一句话。"
+  ].join("\n");
+  lastLayer=body.join("\n")+"\n\n"+special;
+  $("layerBody").textContent=body.join("\n");
+  $("layerSpecial").textContent=special;
+  $("layerEcho").textContent=extra?("已按您的补充要求："+extra):"未填写补充要求";
+  $("layerResult").classList.add("show");
+  $("layerResult").scrollIntoView({behavior:"smooth"});
+  addHistory("分层作业","《"+lesson+"》分层作业");
+});
+$("copyLayerBtn").addEventListener("click",function(){copyText(lastLayer);});
+$("downloadLayerBtn").addEventListener("click",function(){
+  downloadText("教师助手-分层作业.txt",lastLayer);
+});
+
+/* 班级文案 */
+var lastCopy="";
+var COPY_TEMPLATES={
+  "班级通知":[
+    "【简洁版】各位家长好：{topic}。请提前做好准备，感谢配合！",
+    "【温馨版】亲爱的家长朋友们，{topic}。如有特殊情况请提前与班主任联系，谢谢大家的支持与配合。",
+    "【分条版】通知：\n1. 事项：{topic}。\n2. 请家长协助孩子提前准备。\n3. 有疑问请在群里留言。"
+  ],
+  "学生评语":[
+    "【鼓励版】你这学期进步明显，上课能积极举手，作业也越来越工整。继续保持，你会更棒！",
+    "【具体版】你在{topic}方面表现突出，能主动帮助同学。希望下学期在书写上再细心一点。",
+    "【期待版】你是个有想法的孩子，如果能把{topic}的劲头用到每天的作业上，一定会有更大的收获。"
+  ],
+  "观察记录":[
+    "【客观版】观察事项：{topic}。活动中能主动参与，与同伴有交流，持续时间约十分钟。",
+    "【跟进版】针对{topic}，今日观察到其能独立完成第一步，第二步需同伴提醒，后续继续观察支持策略的效果。"
+  ],
+  "家长沟通":[
+    "【委婉版】您好，想和您聊聊孩子最近在{topic}方面的情况，咱们一起想想怎么帮孩子更好。",
+    "【报喜版】和您分享一个好消息：孩子在{topic}上有了明显进步，特意告诉您一声。",
+    "【约定版】关于{topic}，想约您本周找个方便的时间当面沟通，您看哪天合适？"
+  ]
+};
+$("genCopyBtn").addEventListener("click",function(){
+  var type=$("copyType").value;
+  var topic=$("copyTopic").value.trim()||"（未填事项）";
+  var extra=$("copyExtra").value.trim();
+  var versions=COPY_TEMPLATES[type].map(function(t){
+    return t.split("{topic}").join(topic);
+  });
+  var body=[type+" · "+topic,"内测原型 · 示例生成，正式版由智谱 GLM 生成。",""]
+    .concat(versions.join("\n\n").split("\n"));
+  if(extra){body.push("","已按您的补充要求："+extra+"（示例暂未按此调整，正式版由智谱 GLM 执行）");}
+  lastCopy=body.join("\n");
+  $("copyBody").textContent=lastCopy;
+  $("copyEcho").textContent=extra?("已按您的补充要求："+extra):"未填写补充要求";
+  $("copyResult").classList.add("show");
+  $("copyResult").scrollIntoView({behavior:"smooth"});
+  addHistory("班级文案",type+"："+topic);
+});
+$("copyCopyBtn").addEventListener("click",function(){copyText(lastCopy);});
+$("downloadCopyBtn").addEventListener("click",function(){
+  downloadText("教师助手-班级文案.txt",lastCopy);
+});
+
+/* 需求记账 */
+function loadReqs(){return store("teacher-requests")||[];}
+function renderReqs(){
+  var list=loadReqs(),box=$("reqList");
+  if(!list.length){box.innerHTML='<div class="empty">还没有需求记录</div>';return;}
+  box.innerHTML="";
+  list.forEach(function(r,idx){
+    var div=document.createElement("div");
+    div.className="list-item";
+    div.innerHTML='<div class="t">'+esc(r.what)+'</div>'+
+      '<div class="m">'+esc(r.who)+' 提 · 一周 '+esc(r.freq)+' 次 · 手工约 '+esc(r.minutes)+' 分钟/次</div>';
+    var actions=document.createElement("div");
+    actions.className="req-actions";
+    var vote=document.createElement("button");
+    vote.type="button";vote.className="vote";
+    vote.textContent="我也需要（"+(r.votes||0)+"）";
+    vote.addEventListener("click",function(){
+      var l=loadReqs();l[idx].votes=(l[idx].votes||0)+1;
+      store("teacher-requests",l);renderReqs();
+    });
+    var sel=document.createElement("select");
+    ["待评估","已排期","已上线","暂不做"].forEach(function(s){
+      var o=document.createElement("option");o.textContent=s;
+      if(s===r.status){o.selected=true;}
+      sel.appendChild(o);
+    });
+    sel.addEventListener("change",function(){
+      var l=loadReqs();l[idx].status=sel.value;
+      store("teacher-requests",l);renderReqs();
+    });
+    var del=document.createElement("button");
+    del.type="button";del.className="del";del.textContent="删除";
+    del.addEventListener("click",function(){
+      var l=loadReqs();l.splice(idx,1);
+      store("teacher-requests",l);renderReqs();
+    });
+    actions.appendChild(vote);actions.appendChild(sel);actions.appendChild(del);
+    div.appendChild(actions);
+    box.appendChild(div);
+  });
+}
+$("addReqBtn").addEventListener("click",function(){
+  var what=$("reqWhat").value.trim();
+  if(!what){alert("请先填写想要什么功能");return;}
+  var list=loadReqs();
+  list.unshift({
+    who:$("reqWho").value.trim()||"未署名",
+    what:what,
+    freq:Math.max(0,parseInt($("reqFreq").value,10)||0),
+    minutes:Math.max(0,parseInt($("reqMinutes").value,10)||0),
+    status:$("reqStatus").value,
+    votes:0
+  });
+  store("teacher-requests",list);
+  $("reqWhat").value="";
+  renderReqs();
+});
+renderReqs();
+</script>
+</body>
+</html>
