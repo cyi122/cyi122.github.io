@@ -124,18 +124,19 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
   <!-- 内测设置 -->
 <div class="card" id="aiSettings">
 <h2>内测设置 · 真生成</h2>
-<p class="hint">内测快测版：填入您自己的 Key 后，三个板块都改为 AI 真生成。Key 只保存在本机浏览器（localStorage），不会写进网页代码，也不会上传到本站。推荐魔搭通道（浏览器可直连，默认模型 ZhipuAI/GLM-5.3-Flash:auto，仍是智谱 GLM）；智谱官方直连可能被浏览器跨域拦截。</p>
+<p class="hint">内测快测版：填入您自己的 Key 后，三个板块都改为 AI 真生成。Key 只保存在本机浏览器（localStorage），不会写进网页代码，也不会上传到本站。推荐顺序：Groq 千问（快，默认模型 qwen/qwen3.8-27b）／魔搭 GLM（默认模型 ZhipuAI/GLM-5.3-Flash:auto）；智谱官方直连可能被浏览器跨域拦截。</p>
 <div class="grid2">
 <div>
 <label class="f" for="aiProvider">服务商</label>
 <select id="aiProvider">
-<option value="modelscope" selected>魔搭 ModelScope（推荐）</option>
+<option value="groq" selected>Groq（千问，推荐·快）</option>
+<option value="modelscope">魔搭 ModelScope（GLM）</option>
 <option value="zhipu">智谱官方</option>
 </select>
 </div>
 <div>
 <label class="f" for="aiModel">模型名</label>
-<input type="text" id="aiModel" value="ZhipuAI/GLM-5.3-Flash:auto">
+<input type="text" id="aiModel" value="qwen/qwen3.8-27b">
 </div>
 </div>
 <label class="f" for="aiKey">API Key（只存本机）</label>
@@ -776,10 +777,12 @@ $("downloadCopyBtn").addEventListener("click",function(){
 
 /* ===== 内测真生成（Key 只存本机 localStorage） ===== */
 var AI_ENDPOINTS={
+groq:"https://api.groq.com/openai/v1/chat/completions",
 modelscope:"https://api-inference.modelscope.cn/v1/chat/completions",
 zhipu:"https://open.bigmodel.cn/api/paas/v4/chat/completions"
 };
-var AI_DEFAULT_MODELS={modelscope:"ZhipuAI/GLM-5.3-Flash:auto",zhipu:"glm-4.7-flash"};
+var AI_DEFAULT_MODELS={groq:"qwen/qwen3.8-27b",modelscope:"ZhipuAI/GLM-5.3-Flash:auto",zhipu:"glm-4.7-flash"};
+var AI_PROVIDER_NAMES={groq:"Groq（千问）",modelscope:"魔搭 ModelScope",zhipu:"智谱官方"};
 var AI_OLD_DEFAULT_MODEL="ZhipuAI/GLM-4.7-Flash";
 function aiSettings(){return store("teacher-ai-settings")||null;}
 function aiReady(){var a=aiSettings();return!!(a&&a.key);}
@@ -797,7 +800,7 @@ $("aiKey").value=a.key||"";
 var ready=aiReady();
 var st=$("aiStatus");
 if(ready){
-st.textContent="已保存："+(a.provider==="zhipu"?"智谱官方":"魔搭 ModelScope")+" · "+a.model+"（Key 只存本机）";
+st.textContent="已保存："+(AI_PROVIDER_NAMES[a.provider]||a.provider)+" · "+a.model+"（Key 只存本机）";
 st.className="ai-status ok";
 }else{
 st.textContent="未设置 Key：当前为示例生成";
@@ -812,7 +815,7 @@ $("copyHint").textContent=(ready?"将调用上方设置的模型真生成，内�
 }
 $("aiProvider").addEventListener("change",function(){
 var cur=$("aiModel").value.trim();
-if(!cur||cur===AI_DEFAULT_MODELS.modelscope||cur===AI_OLD_DEFAULT_MODEL||cur===AI_DEFAULT_MODELS.zhipu){
+if(!cur||cur===AI_DEFAULT_MODELS.groq||cur===AI_DEFAULT_MODELS.modelscope||cur===AI_OLD_DEFAULT_MODEL||cur===AI_DEFAULT_MODELS.zhipu){
 $("aiModel").value=AI_DEFAULT_MODELS[$("aiProvider").value];
 }
 });
@@ -841,7 +844,7 @@ box.style.display="block";
 if(!key){box.className="ai-status none";box.textContent="请先粘贴 Key 再测试连接。";return;}
 btn.disabled=true;btn.textContent="测试中…";
 box.className="ai-status none";
-box.textContent="正在测试连接（"+(provider==="zhipu"?"智谱官方":"魔搭 ModelScope")+" · "+model+"）…";
+box.textContent="正在测试连接（"+(AI_PROVIDER_NAMES[provider]||provider)+" · "+model+"）…";
 var ctrl=(typeof AbortController!=="undefined")?new AbortController():null;
 var timer=ctrl?setTimeout(function(){ctrl.abort();},30000):null;
 function finish(ok,msg){
@@ -877,7 +880,9 @@ return;
 var hint="";
 if(resp.status===429){
 hint=provider==="modelscope"
-?"\n提示：可能是模型繁忙，也可能是魔搭账号未绑定阿里云/未实名或免费额度不足，请到魔搭个人中心核对。"
+?"\n提示：可能是模型繁忙，也可能是魔搭账号未绑定阿里云/未实名或免费额度不足，请到魔搭个人中心核对。不要连续重试，等一会儿再测。"
+:provider==="groq"
+?"\n提示：Groq 限流或额度受限，请稍后再试，或核对 Groq 账号额度。"
 :"\n提示：可能是模型繁忙或额度/限流受限，请稍后再试，或核对智谱账号额度。";
 }else if(resp.status===401||resp.status===403){
 hint="\n提示：Key 无效或无权限，请检查 Key 与服务商是否对应。";
@@ -890,12 +895,12 @@ finish(false,"连接失败（HTTP "+resp.status+"）："+text.slice(0,200)+hint)
 var aborted=err&&err.name==="AbortError";
 finish(false,aborted
 ?"连接失败：30 秒内没有响应（超时）。请稍后再试，或换一个模型。"
-:"连接失败：网络错误或被浏览器跨域拦截（"+(err&&err.message?err.message:err)+"）。"+(provider==="zhipu"?"智谱官方直连常被跨域拦截，建议改用魔搭通道。":"请检查网络后重试。"));
+:"连接失败：网络错误或被浏览器跨域拦截（"+(err&&err.message?err.message:err)+"）。"+(provider==="zhipu"?"智谱官方直连常被跨域拦截，建议改用 Groq 或魔搭通道。":"请检查网络后重试。"));
 });
 });
 refreshAiUI();
 
-var AI_FALLBACK_MODELS=["Qwen/Qwen3.8-Flash-Next","ZhipuAI/GLM-4.7-Flash"];
+var AI_FALLBACK_MODELS={groq:["openai/gpt-oss-120b"],modelscope:["Qwen/Qwen3.8-Flash-Next","ZhipuAI/GLM-4.7-Flash"]};
 function aiErr(msg,status,retryable){var e=new Error(msg);e.status=status||0;e.retryable=!!retryable;return e;}
 function parseSseLine(line,acc){
 line=line.trim();
@@ -1005,9 +1010,9 @@ throw aiErr("生成超时，等待太久已中断。",504,true);
 }
 if(err instanceof TypeError){
 var hint=a.provider==="zhipu"
-?"智谱官方接口不支持浏览器跨域直连，这正是已知限制——请改用魔搭 ModelScope 通道（模型仍是智谱 GLM）。"
+?"智谱官方接口不支持浏览器跨域直连，这正是已知限制——请改用 Groq 或魔搭 ModelScope 通道。"
 :"请检查网络后重试；若持续失败，可能是服务商临时不可用。";
-throw aiErr("跨域或网络失败，请求没发出去。"+hint,0,a.provider==="modelscope");
+throw aiErr("跨域或网络失败，请求没发出去。"+hint,0,a.provider!=="zhipu");
 }
 throw err;
 });
@@ -1015,14 +1020,20 @@ throw err;
 function callModel(prompt,maxTokens,onRetry,onToken){
 var a=aiSettings();
 var chain=[a.model];
-if(a.provider==="modelscope"){
-AI_FALLBACK_MODELS.forEach(function(m){if(chain.indexOf(m)<0){chain.push(m);}});
-}
-function attempt(i){
+(AI_FALLBACK_MODELS[a.provider]||[]).forEach(function(m){if(chain.indexOf(m)<0){chain.push(m);}});
+function attempt(i,retried429){
 return callModelOnce(a,chain[i],prompt,maxTokens,onToken).catch(function(err){
+/* 魔搭官方明示 429 后继续请求算滥用：不换模型连打，等待 20 秒只重试一次同一模型，仍 429 就停 */
+if(a.provider==="modelscope"&&err&&err.status===429){
+if(!retried429){
+if(onRetry){onRetry(chain[i],err,20);}
+return new Promise(function(resolve){setTimeout(resolve,20000);}).then(function(){return attempt(i,true);});
+}
+throw new Error(err.message+"已等待 20 秒重试一次仍受限，请稍后再试，不要连续点击。");
+}
 if(err&&err.retryable&&i+1<chain.length){
 if(onRetry){onRetry(chain[i+1],err);}
-return attempt(i+1);
+return attempt(i+1,false);
 }
 if(err&&err.retryable&&chain.length>1){
 throw new Error(err.message+"已依次试过 "+chain.join("、")+"，都没成功。请稍等一会儿再试。");
@@ -1033,7 +1044,7 @@ throw new Error(err.message+"请稍等一会儿再试。");
 throw err;
 });
 }
-return attempt(0);
+return attempt(0,false);
 }
 function setBusy(btn,busy,label){
 if(busy){btn.dataset.label=btn.textContent;btn.disabled=true;btn.textContent=label||"AI 生成中…约需十几秒，请勿重复点击";}
@@ -1128,8 +1139,8 @@ btn.textContent=label;
 $("paperResult").classList.add("show");
 $("paperEcho").textContent=label;
 renderProgress("");
-callModel(segPrompt(i),1800,function(){
-btn.textContent="第 "+(i+1)+" 部分（"+a.name+"）主模型繁忙/超时，正在换备用模型重试…";
+callModel(segPrompt(i),1800,function(next,err,waitSec){
+btn.textContent=waitSec?("第 "+(i+1)+" 部分（"+a.name+"）模型限流，等待 "+waitSec+" 秒后自动重试一次…"):("第 "+(i+1)+" 部分（"+a.name+"）主模型繁忙/超时，正在换备用模型重试…");
 renderProgress("");
 },function(part){
 $("paperEcho").textContent=label+"（流式输出）";
@@ -1187,7 +1198,7 @@ extra?("老师的补充要求（必须执行）："+extra+"。"):"",
 ].filter(Boolean).join("\n");
 var btn=$("genLayerBtn");
 setBusy(btn,true);
-callModel(prompt,2500,function(){btn.textContent="主模型繁忙/超时，正在换备用模型重试…";$("layerBody").textContent="";},function(part){$("layerResult").classList.add("show");$("layerEcho").textContent="AI 生成中…（流式输出）";$("layerBody").textContent=part;}).then(function(res){
+callModel(prompt,2500,function(next,err,waitSec){btn.textContent=waitSec?("模型限流，等待 "+waitSec+" 秒后自动重试一次…"):"主模型繁忙/超时，正在换备用模型重试…";$("layerBody").textContent="";},function(part){$("layerResult").classList.add("show");$("layerEcho").textContent="AI 生成中…（流式输出）";$("layerBody").textContent=part;}).then(function(res){
 var parts=splitByMarker(res.text,"===特需支持版===");
 var body="《"+lesson+"》分层作业（"+grade+" · 侧重："+focus+"）\nAI 生成 · 模型："+res.model+" · 请老师核对后使用\n\n"+parts[0];
 var special=parts[1]||"（模型未单独输出特需支持版，请重新生成）";
@@ -1220,7 +1231,7 @@ extra?("老师的补充要求（必须执行）："+extra+"。"):"",
 ].filter(Boolean).join("\n");
 var btn=$("genCopyBtn");
 setBusy(btn,true);
-callModel(prompt,2500,function(){btn.textContent="主模型繁忙/超时，正在换备用模型重试…";$("copyBody").textContent="";},function(part){$("copyResult").classList.add("show");$("copyEcho").textContent="AI 生成中…（流式输出）";$("copyBody").textContent=part;}).then(function(res){
+callModel(prompt,2500,function(next,err,waitSec){btn.textContent=waitSec?("模型限流，等待 "+waitSec+" 秒后自动重试一次…"):"主模型繁忙/超时，正在换备用模型重试…";$("copyBody").textContent="";},function(part){$("copyResult").classList.add("show");$("copyEcho").textContent="AI 生成中…（流式输出）";$("copyBody").textContent=part;}).then(function(res){
 lastCopy=type+" · "+topic+"\nAI 生成 · 模型："+res.model+"\n\n"+res.text;
 $("copyBody").textContent=lastCopy;
 $("copyEcho").textContent="AI 生成 · 模型："+res.model+(extra?(" · 已按您的补充要求："+extra):"");
