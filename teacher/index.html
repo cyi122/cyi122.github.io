@@ -977,7 +977,19 @@ finish(false,aborted
 refreshAiUI();
 
 var AI_FALLBACK_MODELS={groq:["openai/gpt-oss-120b"],modelscope:["Qwen/Qwen3.8-Flash-Next","ZhipuAI/GLM-4.7-Flash"]};
-function aiErr(msg,status,retryable){var e=new Error(msg);e.status=status||0;e.retryable=!!retryable;return e;}
+function aiErr(msg,status,retryable,retryAfter){var e=new Error(msg);e.status=status||0;e.retryable=!!retryable;e.retryAfter=retryAfter||0;return e;}
+/* 解析 429 等待秒数：优先 Retry-After 头，其次错误文本里的秒数 */
+function parseRetryAfter(resp,text){
+try{
+var h=resp&&resp.headers&&resp.headers.get?resp.headers.get("Retry-After"):null;
+if(h){var n=parseFloat(h);if(!isNaN(n)&&n>0){return n;}
+var t=Date.parse(h);if(!isNaN(t)){var d=(t-Date.now())/1000;if(d>0){return d;}}}
+}catch(e){}
+var m=String(text||"").match(/(?:try again in|retry after|please wait|wait)\s*([0-9]+(?:\.[0-9]+)?)\s*(?:s|sec|seconds?)/i)
+||String(text||"").match(/(?:等待|稍候|请在)\s*([0-9]+(?:\.[0-9]+)?)\s*秒/)
+||String(text||"").match(/([0-9]+(?:\.[0-9]+)?)\s*秒后(?:再|重试)/);
+return m?parseFloat(m[1]):0;
+}
 function parseSseLine(line,acc){
 line=line.trim();
 if(!line||line.indexOf("data:")!==0){return acc;}
@@ -1027,7 +1039,7 @@ if(resp.status===404){
 throw aiErr("模型不存在或接口地址不对（HTTP 404）"+(detail?"："+detail:"")+"。请核对模型名。",404,false);
 }
 if(resp.status===429){
-throw aiErr("请求太频繁或额度受限（HTTP 429）"+(detail?"："+detail:"")+"。",429,true);
+throw aiErr("请求太频繁或额度受限（HTTP 429）"+(detail?"："+detail:"")+"。",429,true,parseRetryAfter(resp,text));
 }
 if(resp.status===504){
 throw aiErr("生成超时（HTTP 504），模型响应太慢被网关掐断。",504,true);
@@ -1107,6 +1119,12 @@ return new Promise(function(resolve){setTimeout(resolve,20000);}).then(function(
 }
 throw new Error(err.message+"已等待 20 秒重试一次仍受限，请稍后再试，不要连续点击。");
 }
+/* Groq/内测通道等 429：按 Retry-After/错误文本秒数等待（上限20秒）后自动重试一次同一模型 */
+if(a.provider!=="modelscope"&&err&&err.status===429&&!retried429){
+var waitSec=Math.min(20,Math.max(1,Math.ceil(err.retryAfter||5)));
+if(onRetry){onRetry(chain[i],err,waitSec);}
+return new Promise(function(resolve){setTimeout(resolve,waitSec*1000);}).then(function(){return attempt(i,true);});
+}
 if(err&&err.retryable&&i+1<chain.length){
 if(onRetry){onRetry(chain[i+1],err);}
 return attempt(i+1,false);
@@ -1168,10 +1186,36 @@ answers:cleanMarkerLines(lines.slice(k+1).join("\n"))};
 }
 return {body:cleanMarkerLines(text),answers:""};
 }
-function validateSegment(body,answers){
+/* 提取题号集合：正文认行首「1.」「1、」；答案另认「第1题」 */
+function bodyQuestionNos(body){
+var set={},m,re=/(?:^|\n)\s*(\d{1,2})\s*[.、．)]/g;
+while((m=re.exec(body))!==null){set[parseInt(m[1],10)]=true;}
+return set;
+}
+function answerQuestionNos(answers){
+var set={},m,re=/(?:^|\n)\s*(?:第\s*)?(\d{1,2})\s*(?:题|[.、．)])/g;
+while((m=re.exec(answers))!==null){set[parseInt(m[1],10)]=true;}
+return set;
+}
+function validateSegment(body,answers,moduleScore,expectedNos){
 if(!body||body.replace(/\s/g,"").length<=20){return "正文为空或过短";}
 if(!answers||answers.replace(/\s/g,"").length<=20){return "参考答案缺失或过短";}
 if(body.indexOf("===")>=0){return "正文残留分隔符";}
+/* 答案完整性：答案区题号必须覆盖正文全部题号 */
+/* 有本段题号范围时以范围为准，避免阅读材料里的编号清单被误当题号 */
+var qNos=bodyQuestionNos(body),aNos=answerQuestionNos(answers),missing=[];
+var wantNos=(expectedNos&&expectedNos.length)?expectedNos:Object.keys(qNos);
+wantNos.forEach(function(k){if(!aNos[k]){missing.push(k);}});
+if(missing.length){return "参考答案缺第"+missing.join("、")+"题";}
+/* 分值乱标（宽松启发式）：出现超过模块总分的分值，或题干内评分细则式大分值 */
+if(moduleScore){
+var sm,sre=/(\d+(?:\.\d+)?)\s*分/g;
+while((sm=sre.exec(body))!==null){
+if(parseFloat(sm[1])>moduleScore){return "分值标注异常（出现"+sm[1]+"分，超过本模块"+moduleScore+"分）";}
+}
+var rm=body.match(/(?:全文|语言流畅|语言|内容|字数|结构|表达)[^。\n]{0,12}?(\d+(?:\.\d+)?)\s*分/);
+if(rm&&parseFloat(rm[1])>=10){return "题干内混入评分细则分值（"+rm[0]+"）";}
+}
 var lines=body.split("\n").filter(function(l){return l.trim();});
 var last=lines.length?lines[lines.length-1].trim():"";
 /* 末题截断启发式（宁可宽松）：以逗号/顿号/分号/冒号或半截动词短语结尾才判不合格 */
@@ -1238,13 +1282,14 @@ globalInfo,
 "1. 只输出本模块内容：先一行模块标题「"+a.name+"（"+a.score+" 分）」，然后是本模块全部题目；不要输出其他模块，不要输出整卷标题。",
 "2. 题数与题号：本模块必须恰好生成 "+a.count+" 题，一题不多、一题不少；题号从 "+startNo+" 起逐题加一、到 "+endNo+" 止，连续编号，不许跳号、不许缺号、不许重复号。题目里的小问用（1）（2）编号，不得占用大题号。",
 "3. 每道题都要有真实完整的内容：生字、词语、句子都要具体给出；阅读题必须附完整短文（长度适合"+grade+"），不能只写题干占位。",
-"4. 分值：每题标注分值；本模块各题分值之和必须恰好等于 "+a.score+" 分，输出前自己加一遍核对。",
+"4. 分值：每题只标注本题总分（如「（5分）」）；本模块各题分值之和必须恰好等于 "+a.score+" 分，输出前自己加一遍核对。严禁在题干内写评分细则分值（如「全文30分，语言流畅20分，字数符合要求10分」），评分细则只能写在参考答案区。",
 "5. 字词与课文范围符合"+version+grade+$("term").value+"水平，不超纲；题目用词与情境符合"+grade+"认知，涉及动物、植物、自然现象的特征必须写对（如白鹭羽毛是白色、丹顶鹤头顶有红斑），拿不准的特征不要写。",
 "6. 表达字数按年级限制：本卷为"+grade+"，写话/习作/口语表达稿的字数要求只能定在 "+wordRange+"（一年级一句话不超过20字、二年级30-60字、三四年级100-200字、五六年级250-400字），不得超出该范围。"+gradeRule,
 "7. 参考答案必须逐题齐全：题目输出完后，单独一行输出 ===参考答案与评分说明=== ，其后按题号 "+startNo+" 到 "+endNo+" 逐题给出参考答案与评分说明，与题目一一对应，一题不许漏，不许只给前几题。答案写之前先自查：凡是可数的（自然段数、空数、句子数、字数等）必须对着原文逐个清点，数准了再写；连线、选词等答案要与题面选项逐项对上。缺任何一题答案、或最后一题没写完整，都视为本段不合格。题目不得截断：最后一题（含全部小问）必须完整写完，再输出答案分隔行；宁可题目简短，也要完整，并留足篇幅把答案写全。",
 "8. 输出前默默自检（不要输出自检过程）：①题数是否恰好 "+a.count+" 题；②题号是否从 "+startNo+" 到 "+endNo+" 连续无跳号；③各题分值之和是否等于 "+a.score+" 分；④参考答案是否 "+a.count+" 题逐题齐全且与题目对应；⑤全文有没有思考过程或自我修正字样。五项全部通过才输出，任何一项不对先改好再输出。",
 "9. 纯文本输出，不要 Markdown 代码块。",
 "10. 这是语文卷：不许出数学计算题（不许问一共多少、多多少、少多少等加减运算）；统计表/图表题只问提取信息（如哪个多、表格里有什么），不做加减运算。",
+"11. 课文真实性：只许引用统编版真实课文的课文名与内容；不确定某篇课文是否存在、属于哪个年级册别或具体内容时，严禁编造课文名和课文内容，改用自编情境材料（短文、对话、表格等），且不标注课文名、不写「根据课文」。",
 "11. 拼音必须准确：拼音连线、注音、看拼音写词语题，拼音必须与词语逐字对应（如温暖读 wēn nuǎn，不得写成 nuǎn huo）；输出前逐个自检每个拼音的声母、韵母、声调与汉字是否对应，不确定的词换掉。"
 ].join("\n");
 }
@@ -1271,7 +1316,9 @@ $("paperEcho").textContent=label+"（流式输出）";
 renderProgress(parseSegment(part).body);
 }).then(function(res){
 var parsed=parseSegment(res.text);
-var badReason=validateSegment(parsed.body,parsed.answers);
+var startNo=alloc.slice(0,i).reduce(function(s,x){return s+x.count;},0)+1;
+var expectedNos=[];for(var qn=startNo;qn<startNo+a.count;qn++){expectedNos.push(qn);}
+var badReason=validateSegment(parsed.body,parsed.answers,a.score,expectedNos);
 if(badReason&&!retried){
 /* 内容不合格（非429/限流）自动重出本段一次 */
 var redoLabel="第 "+(i+1)+" 部分（"+a.name+"）本段不合格（"+badReason+"），正在自动重出…";
@@ -1309,7 +1356,12 @@ box2.scrollIntoView({behavior:"smooth",block:"center"});
 setBusy(btn,false);refreshAiUI();updateAlloc();
 return;
 }
+if(i+1<alloc.length){
+btn.textContent="第 "+(i+1)+" 部分完成，2 秒后继续下一部分…";
+setTimeout(function(){runSegment(i+1);},2000);
+}else{
 runSegment(i+1);
+}
 }).catch(function(err){
 /* 本段失败：保留已生成部分，可只重试本段，不整卷作废 */
 assemble(false);
