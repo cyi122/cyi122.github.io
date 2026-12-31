@@ -114,6 +114,13 @@ nav.tabbar button{flex:1;border:none;background:none;color:var(--muted);
   font-size:13px;padding:10px 2px 8px;cursor:pointer;font-family:inherit}
 nav.tabbar button .ic{display:block;font-size:21px;line-height:1.2}
 nav.tabbar button.on{color:var(--accent);font-weight:600}
+input[type=file]{width:100%;border:1px dashed var(--line);background:var(--input);color:var(--muted);
+  border-radius:12px;padding:12px 14px;font-size:15px;font-family:inherit}
+.q-item{margin-top:16px}
+.q-item .q-text{font-weight:600;font-size:15.5px;margin-bottom:6px}
+.step-tag{display:inline-block;background:var(--accent-soft);color:var(--accent);
+  font-size:13px;font-weight:600;border-radius:999px;padding:3px 10px;margin-bottom:8px}
+
 </style>
 </head>
 <body>
@@ -121,7 +128,7 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
   <header class="top">
     <div>
       <h1>教师助手</h1>
-      <div class="sub">出卷 · 分层作业 · 班级文案</div>
+      <div class="sub">出卷 · 分层作业 · 班级文案 · 写文章</div>
       <span class="badge">内测原型</span>
     </div>
     <button class="theme-btn" id="themeBtn" type="button">深色</button>
@@ -328,6 +335,55 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
     </div>
   </section>
 
+  <!-- 写文章 -->
+  <section class="page" id="page-article">
+    <div class="card">
+      <span class="step-tag">第一步 · 提供要求</span>
+      <h2>写文章</h2>
+      <p class="hint">上传征文通知、写作要求等文件，或直接粘贴要求文字。AI 会先向您提问了解具体情况，再按您的真实情况成文，绝不编造事例。</p>
+      <label class="f" for="articleFile">要求文件（.txt / .md）</label>
+      <input type="file" id="articleFile" accept=".txt,.md,.doc,.docx,text/plain">
+      <p class="hint" id="articleFileHint">Word 文件（.doc/.docx）暂不能直接读取，请打开后复制文字粘贴到下面。</p>
+      <label class="f" for="articleReq">要求文字</label>
+      <textarea id="articleReq" rows="7" placeholder="把征文通知、写作要求粘贴到这里，如：主题、字数、截止时间、格式要求…"></textarea>
+      <div class="count"><span id="articleReqCount">0</span> 字</div>
+      <div class="grid2">
+        <div>
+          <label class="f" for="articleType">文章类型（可选）</label>
+          <select id="articleType">
+            <option value="">按要求自动判断</option>
+            <option>征文</option><option>心得体会</option><option>工作总结</option>
+            <option>教育案例</option><option>随笔</option><option>其他</option>
+          </select>
+        </div>
+        <div>
+          <label class="f" for="articleWords">字数（可选）</label>
+          <input type="number" id="articleWords" min="0" step="100" placeholder="如 1500">
+        </div>
+      </div>
+      <button class="btn" id="askArticleBtn" type="button">AI 提问</button>
+      <p class="hint" style="margin-top:10px">需先在上方「内测设置」填好邀请码或自己的 Key。请勿填入学生真实姓名等隐私信息，可用化名。</p>
+      <div class="err-box" id="articleError"></div>
+    </div>
+    <div class="card result" id="articleQuestions">
+      <span class="step-tag">第二步 · 填写具体情况</span>
+      <h2>请回答这几个问题</h2>
+      <p class="hint">写您真实的情况，越具体文章越好；没有的可以留空，AI 不会替您编造，缺处会标注【待补充】。</p>
+      <div id="articleQList"></div>
+      <button class="btn" id="genArticleBtn" type="button">生成文章</button>
+    </div>
+    <div class="gen-banner" id="articleDone" role="status"></div>
+    <div class="card result" id="articleResult">
+      <span class="step-tag">第三步 · 文章</span>
+      <h2>文章预览</h2>
+      <p class="hint" id="articleEcho"></p>
+      <div class="paper" id="articleBody"></div>
+      <button class="btn2" id="copyArticleBtn" type="button">复制全部</button>
+      <button class="btn2" id="downloadArticleBtn" type="button">下载 txt</button>
+      <button class="btn2" id="wordArticleBtn" type="button">保存 Word</button>
+    </div>
+  </section>
+
   <!-- 历史 -->
   <section class="page" id="page-history">
     <div class="card">
@@ -377,6 +433,7 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
     <button type="button" data-page="exam" class="on"><span class="ic">✎</span>出卷</button>
     <button type="button" data-page="layered"><span class="ic">☰</span>分层</button>
     <button type="button" data-page="copy"><span class="ic">✉</span>文案</button>
+    <button type="button" data-page="article"><span class="ic">✒</span>文章</button>
     <button type="button" data-page="history"><span class="ic">◷</span>历史</button>
     <button type="button" data-page="requests"><span class="ic">☆</span>需求</button>
   </div>
@@ -1465,6 +1522,162 @@ showGenError("copyError",err,genSampleCopy);
 setBusy(btn,false);refreshAiUI();
 });
 });
+
+/* 写文章：提供要求 → AI 提问 → 填写真实情况 → 生成 */
+var lastArticle="";
+var articleQuestionTexts=[];
+function showArticleError(msg){
+var box=$("articleError");
+box.textContent=msg;
+box.className="err-box show";
+box.scrollIntoView({behavior:"smooth",block:"center"});
+}
+function hideArticleError(){$("articleError").className="err-box";}
+function articleReqText(){return $("articleReq").value.trim();}
+function updateArticleReqCount(){$("articleReqCount").textContent=$("articleReq").value.length;}
+$("articleReq").addEventListener("input",updateArticleReqCount);
+$("articleFile").addEventListener("change",function(){
+var f=this.files&&this.files[0];
+if(!f){return;}
+var name=f.name||"";
+if(/\.(doc|docx)$/i.test(name)){
+showArticleError("Word 文件（.doc/.docx）暂不能直接读取，请打开文件复制文字，粘贴到「要求文字」框里。");
+this.value="";
+return;
+}
+if(!/\.(txt|md)$/i.test(name)&&f.type&&f.type.indexOf("text")!==0){
+showArticleError("只支持 .txt / .md 纯文本文件，其他格式请复制文字粘贴到「要求文字」框里。");
+this.value="";
+return;
+}
+var reader=new FileReader();
+reader.onload=function(){
+var text=String(reader.result||"");
+var note="";
+if(text.length>20000){text=text.slice(0,20000);note="（文件较长，已截取前 20000 字）";}
+$("articleReq").value=text;
+updateArticleReqCount();
+hideArticleError();
+$("articleFileHint").textContent="已读取文件："+name+note+"，请检查下方要求文字无误后点「AI 提问」。";
+};
+reader.onerror=function(){showArticleError("文件读取失败，请复制文字粘贴到「要求文字」框里。");};
+reader.readAsText(f,"UTF-8");
+});
+function parseArticleQuestions(text){
+var lines=String(text||"").replace(/<think>[\s\S]*?<\/think>/g,"").split("\n");
+var qs=[];
+lines.forEach(function(line){
+var m=line.trim().replace(/\*\*/g,"").match(/^(?:\d{1,2})\s*[.、．)]\s*(.+)$/);
+if(m&&m[1].trim().length>=4){qs.push(m[1].trim());}
+});
+if(qs.length<3){
+qs=lines.map(function(l){return l.trim().replace(/^[-*·]\s*/,"");})
+.filter(function(l){return l.length>=4&&/[？?]$/.test(l);});
+}
+return qs.slice(0,8);
+}
+function renderArticleQuestions(qs){
+articleQuestionTexts=qs;
+var box=$("articleQList");
+box.innerHTML="";
+qs.forEach(function(q,i){
+var item=document.createElement("div");
+item.className="q-item";
+var qt=document.createElement("div");
+qt.className="q-text";
+qt.textContent=(i+1)+". "+q;
+var ta=document.createElement("textarea");
+ta.className="article-answer";
+ta.rows=3;
+ta.placeholder="写真实情况，可留空";
+item.appendChild(qt);
+item.appendChild(ta);
+box.appendChild(item);
+});
+$("articleQuestions").classList.add("show");
+$("articleQuestions").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function articleMeta(){
+var type=$("articleType").value;
+var words=parseInt($("articleWords").value,10);
+var parts=[];
+if(type){parts.push("文章类型："+type);}
+if(words>0){parts.push("目标字数：约"+words+"字");}
+return parts.join("；");
+}
+$("askArticleBtn").addEventListener("click",function(){
+var req=articleReqText();
+if(!req){showArticleError("请先上传要求文件，或把要求文字粘贴到「要求文字」框里。");return;}
+if(!aiReady()){showArticleError("还没有设置生成通道：请先在上方「内测设置」填邀请码或自己的 Key 并保存，再点「AI 提问」。");return;}
+hideArticleError();
+setGenBanner("articleDone","doing","AI 正在根据要求拟问题…");
+var meta=articleMeta();
+var prompt=[
+"你是教师写作助手。老师提供了一份写作要求（征文通知/写作要求等），在动笔前，你要先向老师提问，了解具体情况。",
+"请根据要求提出 5-8 个针对性问题，问清写文章需要的真实素材：真实事例、涉及的人物（用化名）、时间地点、具体做法、遇到的困难、真实感受、数据或成效等；问题要具体、好回答，每题一句话。",
+"只输出编号问题列表，每行一个问题，格式如「1. 问题内容？」；不要输出任何解释、前言、思考过程。",
+meta?("老师补充："+meta+"。"):"",
+"写作要求如下：\n"+req
+].filter(Boolean).join("\n");
+var btn=$("askArticleBtn");
+setBusy(btn,true,"AI 提问中…约需十几秒，请勿重复点击");
+callModel(prompt,1200,function(next,err,waitSec){btn.textContent=waitSec?("模型限流，等待 "+waitSec+" 秒后自动重试一次…"):"主模型繁忙/超时，正在换备用模型重试…";},null).then(function(res){
+var qs=parseArticleQuestions(res.text);
+if(qs.length<3){throw new Error("AI 没能生成有效问题，请稍后再点一次「AI 提问」。");}
+setGenBanner("articleDone",null);
+renderArticleQuestions(qs);
+}).catch(function(err){
+setGenBanner("articleDone","fail","⚠ 提问失败");
+showArticleError("AI 提问失败："+(err&&err.message?err.message:err));
+}).then(function(){
+setBusy(btn,false);refreshAiUI();
+});
+});
+$("genArticleBtn").addEventListener("click",function(){
+var req=articleReqText();
+if(!req){showArticleError("要求文字不见了，请回到第一步重新填写要求。");return;}
+if(!aiReady()){showArticleError("还没有设置生成通道：请先在上方「内测设置」填邀请码或自己的 Key 并保存。");return;}
+hideArticleError();
+var answers=document.querySelectorAll(".article-answer");
+var qa=articleQuestionTexts.map(function(q,i){
+var a=answers[i]?answers[i].value.trim():"";
+return "问："+q+"\n答："+(a||"（未填写）");
+}).join("\n\n");
+var meta=articleMeta();
+var prompt=[
+"请根据下面的写作要求和老师填写的真实情况，写一篇完整文章。",
+meta?("老师补充："+meta+"。"):"",
+"铁律：只能使用老师填写的真实情况写作；严禁编造学生、对话、事件、数据、时间、地点和成效；老师没填或答「（未填写）」的细节，用概括性表述带过，或在该处标注【待补充】，绝不虚构具体内容充数。",
+"严格执行写作要求中的主题、字数、格式等规定；要求与老师填写内容冲突时，以老师填写的真实情况为准。",
+"文章第一行是标题，之后是正文；不要带「AI 生成」等任何标识行；不要输出思考、推理、自我修正过程，只输出文章本身；纯文本，不要 Markdown 代码块。",
+"写作要求如下：\n"+req,
+"老师填写的具体情况如下：\n"+qa
+].filter(Boolean).join("\n\n");
+var btn=$("genArticleBtn");
+setBusy(btn,true);
+setGenBanner("articleDone","doing","生成中…");
+callModel(prompt,4000,function(next,err,waitSec){btn.textContent=waitSec?("模型限流，等待 "+waitSec+" 秒后自动重试一次…"):"主模型繁忙/超时，正在换备用模型重试…";$("articleBody").textContent="";},function(part){$("articleResult").classList.add("show");$("articleEcho").textContent="AI 生成中…（流式输出）";$("articleBody").textContent=part;}).then(function(res){
+lastArticle=String(res.text||"").replace(/<think>[\s\S]*?<\/think>/g,"").trim();
+$("articleBody").textContent=lastArticle;
+$("articleEcho").textContent="AI 生成 · 模型："+res.model+" · 请核对【待补充】处与事实细节";
+$("articleResult").classList.add("show");
+setGenBanner("articleDone","done","✓ 生成完毕");
+$("articleDone").scrollIntoView({behavior:"smooth",block:"center"});
+var firstLine=(lastArticle.split("\n").filter(function(l){return l.trim();})[0]||"文章").trim();
+addHistory("文章（AI）",firstLine.slice(0,40));
+}).catch(function(err){
+setGenBanner("articleDone","fail","⚠ 生成失败");
+showArticleError("生成文章失败："+(err&&err.message?err.message:err));
+}).then(function(){
+setBusy(btn,false);refreshAiUI();
+});
+});
+$("copyArticleBtn").addEventListener("click",function(){copyText(lastArticle);});
+$("downloadArticleBtn").addEventListener("click",function(){
+if(!lastArticle){alert("还没有生成文章，请先生成再下载");return;}
+downloadText("教师助手-文章.txt",lastArticle);
+});
+$("wordArticleBtn").addEventListener("click",function(){saveWord("文章",lastArticle);});
 
 /* 需求记账 */
 function loadReqs(){return store("teacher-requests")||[];}
