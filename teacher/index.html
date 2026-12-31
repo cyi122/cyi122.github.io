@@ -7,13 +7,13 @@
 <style>
 :root{
   --bg:#f5f5f7;--card:#fff;--text:#1d1d1f;--muted:#6e6e73;--line:#e5e5ea;
-  --accent:#0071e3;--accent-soft:#e8f2fe;--ok:#248a3d;--warn:#b25000;--warn-bg:#fff4e5;
+  --accent:#0071e3;--accent-soft:#e8f2fe;--ok:#248a3d;--ok-bg:#e6f4ea;--warn:#b25000;--warn-bg:#fff4e5;
   --chip:#f0f0f3;--input:#fbfbfd;--shadow:0 4px 24px rgba(0,0,0,.06);
   --glass:rgba(255,255,255,.78);
 }
 html[data-theme="dark"]{
   --bg:#000;--card:#1c1c1e;--text:#f5f5f7;--muted:#a1a1a6;--line:#38383a;
-  --accent:#2997ff;--accent-soft:#12365c;--ok:#30d158;--warn:#ff9f0a;--warn-bg:#3a2a10;
+  --accent:#2997ff;--accent-soft:#12365c;--ok:#30d158;--ok-bg:#12351c;--warn:#ff9f0a;--warn-bg:#3a2a10;
   --chip:#2c2c2e;--input:#2c2c2e;--shadow:0 4px 24px rgba(0,0,0,.4);
   --glass:rgba(28,28,30,.78);
 }
@@ -78,6 +78,12 @@ textarea{resize:vertical;min-height:64px}
   font-size:15px;font-weight:600;border-radius:12px;padding:10px 16px;cursor:pointer;margin:8px 8px 0 0}
 .result{display:none}
 .result.show{display:block}
+.gen-banner{display:none;border-radius:16px;padding:14px 16px;margin:0 0 16px;
+  font-size:17px;font-weight:600;text-align:center;box-shadow:var(--shadow)}
+.gen-banner.show{display:block}
+.gen-banner.doing{background:var(--accent-soft);color:var(--accent)}
+.gen-banner.done{background:var(--ok-bg);color:var(--ok)}
+.gen-banner.fail{background:var(--warn-bg);color:var(--warn)}
 .paper{background:var(--input);border:1px solid var(--line);border-radius:16px;
   padding:18px;white-space:pre-wrap;word-break:break-word;font-size:15.5px;line-height:1.75}
 .paper.big{font-size:21px;line-height:1.9}
@@ -236,6 +242,7 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
  <div class="err-box" id="paperError"></div>
     </div>
 
+    <div class="gen-banner" id="paperDone" role="status"></div>
     <div class="card result" id="paperResult">
       <h2>试卷预览</h2>
       <p class="hint" id="paperEcho"></p>
@@ -276,6 +283,7 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
       <p class="hint" id="layerHint" style="margin-top:10px">未设置 Key：示例生成。设置上方 Key 后可 AI 真生成。</p>
  <div class="err-box" id="layerError"></div>
     </div>
+    <div class="gen-banner" id="layerDone" role="status"></div>
     <div class="card result" id="layerResult">
       <h2>作业预览</h2>
       <p class="hint" id="layerEcho"></p>
@@ -307,6 +315,7 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
       <p class="hint" id="copyHint" style="margin-top:10px">未设置 Key：示例生成。设置上方 Key 后可 AI 真生成。请勿填入学生真实姓名等隐私信息。</p>
  <div class="err-box" id="copyError"></div>
     </div>
+    <div class="gen-banner" id="copyDone" role="status"></div>
     <div class="card result" id="copyResult">
       <h2>文案预览</h2>
       <p class="hint" id="copyEcho"></p>
@@ -385,6 +394,13 @@ function nowStr(){
   var d=new Date();
   function p(n){return (n<10?"0":"")+n;}
   return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes());
+}
+/* 生成状态提示条：doing 生成中 / done 生成完毕 / fail 失败；state 为空则清除 */
+function setGenBanner(id,state,text){
+  var el=$(id);if(!el){return;}
+  if(!state){el.className="gen-banner";el.textContent="";return;}
+  el.className="gen-banner show "+state;
+  el.textContent=text;
 }
 
 /* 主题 */
@@ -639,6 +655,7 @@ var QUESTION_TEMPLATES={
 };
 function genSamplePaper(){
   if(!updateAlloc()){return;}
+  setGenBanner("paperDone",null);
   var grade=GRADE_NAMES[parseInt($("grade").value,10)];
   var version=currentVersion();
   var ctx=$("contextTheme").value.trim()||"校园生活";
@@ -672,7 +689,8 @@ function genSamplePaper(){
   $("paperAnswers").textContent=lastAnswers;
   $("paperEcho").textContent=extra?("已按您的补充要求："+extra):"未填写补充要求";
   $("paperResult").classList.add("show");
-  $("paperResult").scrollIntoView({behavior:"smooth"});
+  setGenBanner("paperDone","done","✓ 生成完毕");
+  $("paperDone").scrollIntoView({behavior:"smooth"});
   addHistory("出卷",title);
 }
 $("showAnswers").addEventListener("change",function(){
@@ -688,6 +706,7 @@ $("downloadPaperBtn").addEventListener("click",function(){
 /* 分层作业 */
 var lastLayer="";
 function genSampleLayer(){
+  setGenBanner("layerDone",null);
   var lesson=$("lessonTitle").value.trim()||"（未填课文）";
   var grade=GRADE_NAMES[parseInt($("layerGrade").value,10)];
   var focus=$("layerFocus").value;
@@ -721,7 +740,8 @@ function genSampleLayer(){
   $("layerSpecial").textContent=special;
   $("layerEcho").textContent=extra?("已按您的补充要求："+extra):"未填写补充要求";
   $("layerResult").classList.add("show");
-  $("layerResult").scrollIntoView({behavior:"smooth"});
+  setGenBanner("layerDone","done","✓ 生成完毕");
+  $("layerDone").scrollIntoView({behavior:"smooth"});
   addHistory("分层作业","《"+lesson+"》分层作业");
 }
 $("copyLayerBtn").addEventListener("click",function(){copyText(lastLayer);});
@@ -753,6 +773,7 @@ var COPY_TEMPLATES={
   ]
 };
 function genSampleCopy(){
+  setGenBanner("copyDone",null);
   var type=$("copyType").value;
   var topic=$("copyTopic").value.trim()||"（未填事项）";
   var extra=$("copyExtra").value.trim();
@@ -766,7 +787,8 @@ function genSampleCopy(){
   $("copyBody").textContent=lastCopy;
   $("copyEcho").textContent=extra?("已按您的补充要求："+extra):"未填写补充要求";
   $("copyResult").classList.add("show");
-  $("copyResult").scrollIntoView({behavior:"smooth"});
+  setGenBanner("copyDone","done","✓ 生成完毕");
+  $("copyDone").scrollIntoView({behavior:"smooth"});
   addHistory("班级文案",type+"："+topic);
 }
 $("copyCopyBtn").addEventListener("click",function(){copyText(lastCopy);});
@@ -1074,6 +1096,7 @@ $("genPaperBtn").addEventListener("click",function(){
 if(!updateAlloc()){return;}
 if(!aiReady()){genSamplePaper();return;}
 hideGenError("paperError");
+setGenBanner("paperDone","doing","生成中…");
 var grade=GRADE_NAMES[parseInt($("grade").value,10)];
 var version=currentVersion();
 var ctx=$("contextTheme").value.trim()||"校园生活";
@@ -1134,7 +1157,8 @@ globalInfo,
 function runSegment(i){
 if(i>=alloc.length){
 assemble(true);
-$("paperResult").scrollIntoView({behavior:"smooth"});
+setGenBanner("paperDone","done","✓ 生成完毕");
+$("paperDone").scrollIntoView({behavior:"smooth"});
 addHistory("出卷（AI）",title);
 setBusy(btn,false);refreshAiUI();updateAlloc();
 return;
@@ -1160,6 +1184,7 @@ runSegment(i+1);
 }).catch(function(err){
 /* 本段失败：保留已生成部分，可只重试本段，不整卷作废 */
 assemble(false);
+setGenBanner("paperDone","fail",i>0?"⚠ 部分生成失败":"⚠ 生成失败");
 var box=$("paperError");
 box.innerHTML="";
 var msg=document.createElement("div");
@@ -1169,6 +1194,7 @@ var retry=document.createElement("button");
 retry.type="button";retry.className="btn2";retry.textContent="重试第 "+(i+1)+" 部分（"+a.name+"）";
 retry.addEventListener("click",function(){
 box.className="err-box";
+setGenBanner("paperDone","doing","生成中…");
 setBusy(btn,true,"正在生成第 "+(i+1)+"/"+alloc.length+" 部分："+a.name+"…");
 runSegment(i);
 });
@@ -1189,6 +1215,7 @@ runSegment(0);
 $("genLayerBtn").addEventListener("click",function(){
 if(!aiReady()){genSampleLayer();return;}
 hideGenError("layerError");
+setGenBanner("layerDone","doing","生成中…");
 var lesson=$("lessonTitle").value.trim()||"（未填课文）";
 var grade=GRADE_NAMES[parseInt($("layerGrade").value,10)];
 var focus=$("layerFocus").value;
@@ -1213,9 +1240,11 @@ $("layerBody").textContent=body;
 $("layerSpecial").textContent=special;
 $("layerEcho").textContent="AI 生成 · 模型："+res.model+(extra?(" · 已按您的补充要求："+extra):"");
 $("layerResult").classList.add("show");
-$("layerResult").scrollIntoView({behavior:"smooth"});
+setGenBanner("layerDone","done","✓ 生成完毕");
+$("layerDone").scrollIntoView({behavior:"smooth"});
 addHistory("分层作业（AI）","《"+lesson+"》分层作业");
 }).catch(function(err){
+setGenBanner("layerDone","fail","⚠ 生成失败");
 showGenError("layerError",err,genSampleLayer);
 }).then(function(){
 setBusy(btn,false);refreshAiUI();
@@ -1226,6 +1255,7 @@ setBusy(btn,false);refreshAiUI();
 $("genCopyBtn").addEventListener("click",function(){
 if(!aiReady()){genSampleCopy();return;}
 hideGenError("copyError");
+setGenBanner("copyDone","doing","生成中…");
 var type=$("copyType").value;
 var topic=$("copyTopic").value.trim()||"（未填事项）";
 var extra=$("copyExtra").value.trim();
@@ -1242,9 +1272,11 @@ lastCopy=type+" · "+topic+"\nAI 生成 · 模型："+res.model+"\n\n"+res.text;
 $("copyBody").textContent=lastCopy;
 $("copyEcho").textContent="AI 生成 · 模型："+res.model+(extra?(" · 已按您的补充要求："+extra):"");
 $("copyResult").classList.add("show");
-$("copyResult").scrollIntoView({behavior:"smooth"});
+setGenBanner("copyDone","done","✓ 生成完毕");
+$("copyDone").scrollIntoView({behavior:"smooth"});
 addHistory("班级文案（AI）",type+"："+topic);
 }).catch(function(err){
+setGenBanner("copyDone","fail","⚠ 生成失败");
 showGenError("copyError",err,genSampleCopy);
 }).then(function(){
 setBusy(btn,false);refreshAiUI();
