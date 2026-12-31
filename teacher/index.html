@@ -37,7 +37,7 @@ section.page.active{display:block}
 .hint{color:var(--muted);font-size:14px;margin:4px 0 10px}
 .note{background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px;margin-top:10px}
 label.f{display:block;font-size:14px;color:var(--muted);margin:14px 0 6px;font-weight:600}
-select,input[type=text],input[type=number],textarea{
+select,input[type=text],input[type=number],input[type=password],textarea{
   width:100%;border:1px solid var(--line);background:var(--input);color:var(--text);
   border-radius:12px;padding:12px 14px;font-size:16px;font-family:inherit;outline:none}
 select:focus,input:focus,textarea:focus{border-color:var(--accent)}
@@ -93,6 +93,11 @@ textarea{resize:vertical;min-height:64px}
 .vote{border:none;background:var(--accent-soft);color:var(--accent);border-radius:999px;
   padding:7px 14px;font-size:14px;font-weight:600;cursor:pointer}
 .del{border:none;background:none;color:var(--warn);font-size:14px;cursor:pointer;padding:7px 4px}
+.err-box{background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:12px 14px;font-size:14.5px;margin-top:12px;display:none;white-space:pre-wrap;word-break:break-word}
+.err-box.show{display:block}
+.ai-status{font-size:14px;margin-top:10px;font-weight:600}
+.ai-status.ok{color:var(--ok)}
+.ai-status.none{color:var(--warn)}
 footer{text-align:center;color:var(--muted);font-size:13px;padding:18px 0 8px}
 nav.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:50;
   background:var(--glass);backdrop-filter:saturate(180%) blur(20px);
@@ -116,7 +121,33 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
     <button class="theme-btn" id="themeBtn" type="button">深色</button>
   </header>
 
-  <!-- 出卷 -->
+  <!-- 内测设置 -->
+<div class="card" id="aiSettings">
+<h2>内测设置 · 真生成</h2>
+<p class="hint">内测快测版：填入您自己的 Key 后，三个板块都改为 AI 真生成。Key 只保存在本机浏览器（localStorage），不会写进网页代码，也不会上传到本站。推荐魔搭通道（浏览器可直连，模型仍是智谱 GLM）；智谱官方直连可能被浏览器跨域拦截。</p>
+<div class="grid2">
+<div>
+<label class="f" for="aiProvider">服务商</label>
+<select id="aiProvider">
+<option value="modelscope" selected>魔搭 ModelScope（推荐）</option>
+<option value="zhipu">智谱官方</option>
+</select>
+</div>
+<div>
+<label class="f" for="aiModel">模型名</label>
+<input type="text" id="aiModel" value="ZhipuAI/GLM-4.7-Flash">
+</div>
+</div>
+<label class="f" for="aiKey">API Key（只存本机）</label>
+<input type="password" id="aiKey" placeholder="粘贴您的 Key" autocomplete="off">
+<div>
+<button class="btn2" id="saveAiBtn" type="button">保存设置</button>
+<button class="btn2" id="clearAiBtn" type="button">清除 Key</button>
+</div>
+<div class="ai-status none" id="aiStatus">未设置 Key：当前为示例生成</div>
+</div>
+
+<!-- 出卷 -->
   <section class="page active" id="page-exam">
     <div class="card">
       <h2>出卷出练习</h2>
@@ -198,7 +229,8 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
       <div class="count"><span id="examExtraCount">0</span>/200</div>
 
       <button class="btn" id="genPaperBtn" type="button">生成示例试卷</button>
-      <p class="hint" style="margin-top:10px">内测原型 · 示例生成，正式版由智谱 GLM 生成。示例内容请老师核对字词与课文范围。</p>
+      <p class="hint" id="examHint" style="margin-top:10px">未设置 Key：示例生成。设置上方 Key 后可 AI 真生成。</p>
+ <div class="err-box" id="paperError"></div>
     </div>
 
     <div class="card result" id="paperResult">
@@ -238,7 +270,8 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
       <div class="chips" data-chips-for="layerExtra"></div>
       <div class="count"><span id="layerExtraCount">0</span>/200</div>
       <button class="btn" id="genLayerBtn" type="button">生成分层作业示例</button>
-      <p class="hint" style="margin-top:10px">内测原型 · 示例生成，正式版由智谱 GLM 生成。</p>
+      <p class="hint" id="layerHint" style="margin-top:10px">未设置 Key：示例生成。设置上方 Key 后可 AI 真生成。</p>
+ <div class="err-box" id="layerError"></div>
     </div>
     <div class="card result" id="layerResult">
       <h2>作业预览</h2>
@@ -268,7 +301,8 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
       <div class="chips" data-chips-for="copyExtra"></div>
       <div class="count"><span id="copyExtraCount">0</span>/200</div>
       <button class="btn" id="genCopyBtn" type="button">生成文案示例</button>
-      <p class="hint" style="margin-top:10px">内测原型 · 示例生成，正式版由智谱 GLM 生成。请勿填入学生真实姓名等隐私信息。</p>
+      <p class="hint" id="copyHint" style="margin-top:10px">未设置 Key：示例生成。设置上方 Key 后可 AI 真生成。请勿填入学生真实姓名等隐私信息。</p>
+ <div class="err-box" id="copyError"></div>
     </div>
     <div class="card result" id="copyResult">
       <h2>文案预览</h2>
@@ -600,7 +634,7 @@ var QUESTION_TEMPLATES={
     "看图写话：仔细看图，把图中的人物、地点和发生的事写清楚。（示例题）"
   ]
 };
-$("genPaperBtn").addEventListener("click",function(){
+function genSamplePaper(){
   if(!updateAlloc()){return;}
   var grade=GRADE_NAMES[parseInt($("grade").value,10)];
   var version=currentVersion();
@@ -637,7 +671,7 @@ $("genPaperBtn").addEventListener("click",function(){
   $("paperResult").classList.add("show");
   $("paperResult").scrollIntoView({behavior:"smooth"});
   addHistory("出卷",title);
-});
+}
 $("showAnswers").addEventListener("change",function(){
   $("paperAnswers").style.display=$("showAnswers").checked?"block":"none";
 });
@@ -650,7 +684,7 @@ $("downloadPaperBtn").addEventListener("click",function(){
 
 /* 分层作业 */
 var lastLayer="";
-$("genLayerBtn").addEventListener("click",function(){
+function genSampleLayer(){
   var lesson=$("lessonTitle").value.trim()||"（未填课文）";
   var grade=GRADE_NAMES[parseInt($("layerGrade").value,10)];
   var focus=$("layerFocus").value;
@@ -686,7 +720,7 @@ $("genLayerBtn").addEventListener("click",function(){
   $("layerResult").classList.add("show");
   $("layerResult").scrollIntoView({behavior:"smooth"});
   addHistory("分层作业","《"+lesson+"》分层作业");
-});
+}
 $("copyLayerBtn").addEventListener("click",function(){copyText(lastLayer);});
 $("downloadLayerBtn").addEventListener("click",function(){
   downloadText("教师助手-分层作业.txt",lastLayer);
@@ -715,7 +749,7 @@ var COPY_TEMPLATES={
     "【约定版】关于{topic}，想约您本周找个方便的时间当面沟通，您看哪天合适？"
   ]
 };
-$("genCopyBtn").addEventListener("click",function(){
+function genSampleCopy(){
   var type=$("copyType").value;
   var topic=$("copyTopic").value.trim()||"（未填事项）";
   var extra=$("copyExtra").value.trim();
@@ -731,10 +765,250 @@ $("genCopyBtn").addEventListener("click",function(){
   $("copyResult").classList.add("show");
   $("copyResult").scrollIntoView({behavior:"smooth"});
   addHistory("班级文案",type+"："+topic);
-});
+}
 $("copyCopyBtn").addEventListener("click",function(){copyText(lastCopy);});
 $("downloadCopyBtn").addEventListener("click",function(){
   downloadText("教师助手-班级文案.txt",lastCopy);
+});
+
+
+/* ===== 内测真生成（Key 只存本机 localStorage） ===== */
+var AI_ENDPOINTS={
+modelscope:"https://api-inference.modelscope.cn/v1/chat/completions",
+zhipu:"https://open.bigmodel.cn/api/paas/v4/chat/completions"
+};
+var AI_DEFAULT_MODELS={modelscope:"ZhipuAI/GLM-4.7-Flash",zhipu:"glm-4.7-flash"};
+function aiSettings(){return store("teacher-ai-settings")||null;}
+function aiReady(){var a=aiSettings();return!!(a&&a.key);}
+function refreshAiUI(){
+var a=aiSettings();
+if(a){
+$("aiProvider").value=a.provider||"modelscope";
+$("aiModel").value=a.model||AI_DEFAULT_MODELS[$("aiProvider").value];
+$("aiKey").value=a.key||"";
+}
+var ready=aiReady();
+var st=$("aiStatus");
+if(ready){
+st.textContent="已保存："+(a.provider==="zhipu"?"智谱官方":"魔搭 ModelScope")+" · "+a.model+"（Key 只存本机）";
+st.className="ai-status ok";
+}else{
+st.textContent="未设置 Key：当前为示例生成";
+st.className="ai-status none";
+}
+$("genPaperBtn").textContent=ready?"AI 生成试卷":"生成示例试卷";
+$("genLayerBtn").textContent=ready?"AI 生成分层作业":"生成分层作业示例";
+$("genCopyBtn").textContent=ready?"AI 生成文案":"生成文案示例";
+$("examHint").textContent=ready?"将调用上方设置的模型真生成，内容为 AI 生成，请老师核对字词与课文范围。":"未设置 Key：示例生成。设置上方 Key 后可 AI 真生成。";
+$("layerHint").textContent=ready?"将调用上方设置的模型真生成，内容为 AI 生成，请老师核对。":"未设置 Key：示例生成。设置上方 Key 后可 AI 真生成。";
+$("copyHint").textContent=(ready?"将调用上方设置的模型真生成，内容为 AI 生成。":"未设置 Key：示例生成。设置上方 Key 后可 AI 真生成。")+"请勿填入学生真实姓名等隐私信息。";
+}
+$("aiProvider").addEventListener("change",function(){
+var cur=$("aiModel").value.trim();
+if(!cur||cur===AI_DEFAULT_MODELS.modelscope||cur===AI_DEFAULT_MODELS.zhipu){
+$("aiModel").value=AI_DEFAULT_MODELS[$("aiProvider").value];
+}
+});
+$("saveAiBtn").addEventListener("click",function(){
+var key=$("aiKey").value.trim();
+if(!key){alert("请先粘贴 Key");return;}
+store("teacher-ai-settings",{
+provider:$("aiProvider").value,
+model:$("aiModel").value.trim()||AI_DEFAULT_MODELS[$("aiProvider").value],
+key:key
+});
+refreshAiUI();
+alert("已保存，Key 只存在本机浏览器");
+});
+$("clearAiBtn").addEventListener("click",function(){
+try{localStorage.removeItem("teacher-ai-settings");}catch(e){}
+$("aiKey").value="";
+refreshAiUI();
+});
+refreshAiUI();
+
+function callModel(prompt,maxTokens){
+var a=aiSettings();
+var endpoint=AI_ENDPOINTS[a.provider]||AI_ENDPOINTS.modelscope;
+return fetch(endpoint,{
+method:"POST",
+headers:{"Content-Type":"application/json","Authorization":"Bearer "+a.key},
+body:JSON.stringify({
+model:a.model,
+messages:[
+{role:"system",content:"你是一名经验丰富的小学语文教师与命题专家，输出可直接使用的中文纯文本，不要用 Markdown 代码块，不要解释你的思考过程。"},
+{role:"user",content:prompt}
+],
+temperature:0.7,
+max_tokens:maxTokens||4000
+})
+}).then(function(resp){
+return resp.text().then(function(text){
+var data=null;
+try{data=JSON.parse(text);}catch(e){}
+if(!resp.ok){
+var detail=(data&&data.error&&(data.error.message||data.error.code))||text.slice(0,200);
+if(resp.status===401||resp.status===403){
+throw new Error("Key 无效或无权限（HTTP "+resp.status+"）："+detail+"。请检查 Key 与服务商是否对应。");
+}
+if(resp.status===429){
+throw new Error("请求太频繁或额度受限（HTTP 429）："+detail+"。请稍等一会儿再试。");
+}
+if(resp.status===404){
+throw new Error("模型不存在或接口地址不对（HTTP 404）："+detail+"。请核对模型名。");
+}
+throw new Error("生成失败（HTTP "+resp.status+"）："+detail);
+}
+var content=data&&data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content;
+if(!content){throw new Error("模型返回为空，请重试。");}
+return String(content).replace(/<think>[\s\S]*?<\/think>/g,"").trim();
+});
+}).catch(function(err){
+if(err instanceof TypeError){
+var hint=a.provider==="zhipu"
+?"智谱官方接口不支持浏览器跨域直连，这正是已知限制——请改用魔搭 ModelScope 通道（模型仍是智谱 GLM）。"
+:"请检查网络后重试；若持续失败，可能是服务商临时不可用。";
+throw new Error("跨域或网络失败，请求没发出去。"+hint);
+}
+throw err;
+});
+}
+function setBusy(btn,busy,label){
+if(busy){btn.dataset.label=btn.textContent;btn.disabled=true;btn.textContent=label||"AI 生成中…约需十几秒，请勿重复点击";}
+else{btn.disabled=false;if(btn.dataset.label){btn.textContent=btn.dataset.label;}}
+}
+function showGenError(boxId,err,sampleFn){
+var box=$(boxId);
+box.innerHTML="";
+var msg=document.createElement("div");
+msg.textContent="真生成失败："+(err&&err.message?err.message:err);
+var b=document.createElement("button");
+b.type="button";b.className="btn2";b.textContent="改用示例生成（兜底）";
+b.addEventListener("click",function(){box.className="err-box";sampleFn();});
+box.appendChild(msg);box.appendChild(b);
+box.className="err-box show";
+box.scrollIntoView({behavior:"smooth",block:"center"});
+}
+function hideGenError(boxId){$(boxId).className="err-box";}
+function splitByMarker(text,marker){
+var i=text.indexOf(marker);
+if(i<0){return [text.trim(),""];}
+return [text.slice(0,i).trim(),text.slice(i+marker.length).trim()];
+}
+
+/* 出卷真生成 */
+$("genPaperBtn").addEventListener("click",function(){
+if(!updateAlloc()){return;}
+if(!aiReady()){genSamplePaper();return;}
+hideGenError("paperError");
+var grade=GRADE_NAMES[parseInt($("grade").value,10)];
+var version=currentVersion();
+var ctx=$("contextTheme").value.trim()||"校园生活";
+var types=selectedTypes();
+var extra=$("examExtra").value.trim();
+var alloc=readAlloc().filter(function(a){return a.score>0&&a.count>0;});
+var title=version+grade+$("term").value+"语文"+($("unit").value==="全册（期末）"?"期末模拟":$("unit").value+"练习");
+var allocText=alloc.map(function(a){return a.name+" "+a.score+" 分、"+a.count+" 题";}).join("；");
+var prompt=[
+"请命制一份可直接打印使用的小学语文试卷，要求如下：",
+"学科：语文；年级："+grade+"；册别："+$("term").value+"；范围："+$("unit").value+"；教材版本："+version+"；所在城市："+($("city").value||"未选择")+"；难度："+$("difficulty").value+"。",
+"情境主题（整卷贯穿）："+ctx+"。",
+"选用题型："+(types.length?types.join("、"):"情境化新题型")+"。不要用孤立的看拼音写词语、辨字组词、近反义词等老题型堆砌，要情境化命题。",
+"模块分值与题量（必须严格遵守）："+allocText+"；总分 "+targetScore+" 分。",
+extra?("老师的补充要求（必须执行）："+extra+"。"):"",
+"硬性要求：",
+"1. 每道题都要有真实完整的内容：生字、词语、句子都要具体给出；阅读题必须附完整短文（长度适合"+grade+"），不能只写题干占位。",
+"2. 每题标注分值；同一模块各题分值之和必须等于该模块分值，全卷合计 "+targetScore+" 分。",
+"3. 字词与课文范围符合"+version+grade+$("term").value+"水平，不超纲。",
+"4. 先输出试卷正文（标题、模块标题、题目），然后单独一行输出 ===参考答案与评分说明=== ，其后逐题给出参考答案与评分说明。",
+"5. 纯文本输出，不要 Markdown 代码块。"
+].filter(Boolean).join("\n");
+var btn=$("genPaperBtn");
+setBusy(btn,true);
+callModel(prompt,6000).then(function(text){
+var parts=splitByMarker(text,"===参考答案与评分说明===");
+var a=aiSettings();
+lastPaper=title+"\nAI 生成 · 模型："+a.model+" · 请老师核对后使用\n\n"+parts[0];
+lastAnswers=parts[1]?("参考答案与评分说明\n\n"+parts[1]):"（模型未单独输出参考答案，请重新生成或人工拟定）";
+$("paperBody").textContent=lastPaper;
+$("paperAnswers").textContent=lastAnswers;
+$("paperEcho").textContent="AI 生成 · 模型："+a.model+(extra?(" · 已按您的补充要求："+extra):"");
+$("paperResult").classList.add("show");
+$("paperResult").scrollIntoView({behavior:"smooth"});
+addHistory("出卷（AI）",title);
+}).catch(function(err){
+showGenError("paperError",err,genSamplePaper);
+}).then(function(){
+setBusy(btn,false);refreshAiUI();updateAlloc();
+});
+});
+
+/* 分层真生成 */
+$("genLayerBtn").addEventListener("click",function(){
+if(!aiReady()){genSampleLayer();return;}
+hideGenError("layerError");
+var lesson=$("lessonTitle").value.trim()||"（未填课文）";
+var grade=GRADE_NAMES[parseInt($("layerGrade").value,10)];
+var focus=$("layerFocus").value;
+var extra=$("layerExtra").value.trim();
+var prompt=[
+"请为小学语文课文《"+lesson+"》（"+grade+"，侧重："+focus+"）设计分层作业，内容必须真实完整、可直接布置：",
+"【A 档 · 提高】拓展提升题，含具体生字词句与表达任务；",
+"【B 档 · 巩固】基础巩固题，含具体生字注音组词、课文理解填空；",
+"【C 档 · 基础】题量与难度降低，认读、描红、看图说话等具体任务；",
+"然后单独一行输出 ===特需支持版=== ，其后给出特需支持版：大字号排版友好的短句任务、步骤拆小、每步一件事，适合随班就读学生。",
+extra?("老师的补充要求（必须执行）："+extra+"。"):"",
+"纯文本输出，不要 Markdown 代码块；不要编造课文原文长段引用，生字词以该课常见字词为准并请老师核对。"
+].filter(Boolean).join("\n");
+var btn=$("genLayerBtn");
+setBusy(btn,true);
+callModel(prompt,4000).then(function(text){
+var parts=splitByMarker(text,"===特需支持版===");
+var a=aiSettings();
+var body="《"+lesson+"》分层作业（"+grade+" · 侧重："+focus+"）\nAI 生成 · 模型："+a.model+" · 请老师核对后使用\n\n"+parts[0];
+var special=parts[1]||"（模型未单独输出特需支持版，请重新生成）";
+lastLayer=body+"\n\n【特需支持版】\n"+special;
+$("layerBody").textContent=body;
+$("layerSpecial").textContent=special;
+$("layerEcho").textContent="AI 生成 · 模型："+a.model+(extra?(" · 已按您的补充要求："+extra):"");
+$("layerResult").classList.add("show");
+$("layerResult").scrollIntoView({behavior:"smooth"});
+addHistory("分层作业（AI）","《"+lesson+"》分层作业");
+}).catch(function(err){
+showGenError("layerError",err,genSampleLayer);
+}).then(function(){
+setBusy(btn,false);refreshAiUI();
+});
+});
+
+/* 文案真生成 */
+$("genCopyBtn").addEventListener("click",function(){
+if(!aiReady()){genSampleCopy();return;}
+hideGenError("copyError");
+var type=$("copyType").value;
+var topic=$("copyTopic").value.trim()||"（未填事项）";
+var extra=$("copyExtra").value.trim();
+var prompt=[
+"请写小学班级「"+type+"」，主题/事项："+topic+"。",
+"给出 3 个不同风格的完整版本（如简洁版、温馨版、分条版，按类型适配），每个版本可直接复制使用，落款与日期留空位用标注。",
+extra?("老师的补充要求（必须执行）："+extra+"。"):"",
+"不要出现真实学生姓名；纯文本输出，不要 Markdown 代码块。"
+].filter(Boolean).join("\n");
+var btn=$("genCopyBtn");
+setBusy(btn,true);
+callModel(prompt,2500).then(function(text){
+var a=aiSettings();
+lastCopy=type+" · "+topic+"\nAI 生成 · 模型："+a.model+"\n\n"+text;
+$("copyBody").textContent=lastCopy;
+$("copyEcho").textContent="AI 生成 · 模型："+a.model+(extra?(" · 已按您的补充要求："+extra):"");
+$("copyResult").classList.add("show");
+$("copyResult").scrollIntoView({behavior:"smooth"});
+addHistory("班级文案（AI）",type+"："+topic);
+}).catch(function(err){
+showGenError("copyError",err,genSampleCopy);
+}).then(function(){
+setBusy(btn,false);refreshAiUI();
+});
 });
 
 /* 需求记账 */
