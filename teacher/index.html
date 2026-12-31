@@ -1145,6 +1145,42 @@ if(i<0){return [text.trim(),""];}
 return [text.slice(0,i).trim(),text.slice(i+marker.length).trim()];
 }
 
+/* 分段生成后校验：答案齐全、正文无分隔符残片、末题不截断 */
+function cleanMarkerLines(text){
+return String(text||"").split("\n").filter(function(line){
+return line.indexOf("===")<0;
+}).join("\n").replace(/\n{3,}/g,"\n\n").trim();
+}
+function parseSegment(text){
+var marker="===参考答案与评分说明===";
+var parts=splitByMarker(text,marker);
+if(parts[1]||text.indexOf(marker)>=0){
+return {body:cleanMarkerLines(parts[0]),answers:cleanMarkerLines(parts[1])};
+}
+/* 全分隔符没出现：可能是残片如「===参考答案与」漏进正文，
+   以残片行为界拆分，残片行本身清掉；残片后有实质答案则可挽救 */
+var lines=String(text||"").split("\n");
+for(var k=0;k<lines.length;k++){
+if(lines[k].indexOf("===")>=0){
+return {body:cleanMarkerLines(lines.slice(0,k).join("\n")),
+answers:cleanMarkerLines(lines.slice(k+1).join("\n"))};
+}
+}
+return {body:cleanMarkerLines(text),answers:""};
+}
+function validateSegment(body,answers){
+if(!body||body.replace(/\s/g,"").length<=20){return "正文为空或过短";}
+if(!answers||answers.replace(/\s/g,"").length<=20){return "参考答案缺失或过短";}
+if(body.indexOf("===")>=0){return "正文残留分隔符";}
+var lines=body.split("\n").filter(function(l){return l.trim();});
+var last=lines.length?lines[lines.length-1].trim():"";
+/* 末题截断启发式（宁可宽松）：以逗号/顿号/分号/冒号或半截动词短语结尾才判不合格 */
+if(/[，、；：,;:]$/.test(last)){return "最后一题疑似截断";}
+if(/(请用|请把|请在|请根据|根据|完成|写出|填入|回答|说一说|想一想)$/.test(last)){return "最后一题疑似截断";}
+if(/[（(]$/.test(last)){return "最后一题疑似截断";}
+return "";
+}
+
 /* 出卷真生成（按模块分段，避免整卷长生成被限流/超时） */
 $("genPaperBtn").addEventListener("click",function(){
 if(!updateAlloc()){return;}
@@ -1212,7 +1248,7 @@ globalInfo,
 "11. 拼音必须准确：拼音连线、注音、看拼音写词语题，拼音必须与词语逐字对应（如温暖读 wēn nuǎn，不得写成 nuǎn huo）；输出前逐个自检每个拼音的声母、韵母、声调与汉字是否对应，不确定的词换掉。"
 ].join("\n");
 }
-function runSegment(i){
+function runSegment(i,retried){
 if(i>=alloc.length){
 assemble(true);
 setGenBanner("paperDone","done","✓ 生成完毕");
@@ -1232,12 +1268,47 @@ btn.textContent=waitSec?("第 "+(i+1)+" 部分（"+a.name+"）模型限流，等
 renderProgress("");
 },function(part){
 $("paperEcho").textContent=label+"（流式输出）";
-renderProgress(splitByMarker(part,"===参考答案与评分说明===")[0]);
+renderProgress(parseSegment(part).body);
 }).then(function(res){
-var parts=splitByMarker(res.text,"===参考答案与评分说明===");
-segBodies[i]=parts[0];
-segAnswers[i]=parts[1]||"";
+var parsed=parseSegment(res.text);
+var badReason=validateSegment(parsed.body,parsed.answers);
+if(badReason&&!retried){
+/* 内容不合格（非429/限流）自动重出本段一次 */
+var redoLabel="第 "+(i+1)+" 部分（"+a.name+"）本段不合格（"+badReason+"），正在自动重出…";
+btn.textContent=redoLabel;
+$("paperEcho").textContent=redoLabel;
+setGenBanner("paperDone","doing","本段不合格，正在自动重出…");
+runSegment(i,true);
+return;
+}
+segBodies[i]=parsed.body;
+segAnswers[i]=parsed.answers||"";
 if(modelsUsed.indexOf(res.model)<0){modelsUsed.push(res.model);}
+if(badReason){
+/* 自动重出后仍不合格：保留本段，走失败/兜底提示，可手动重试本段 */
+assemble(false);
+setGenBanner("paperDone","fail","⚠ 部分生成不合格");
+var box2=$("paperError");
+box2.innerHTML="";
+var msg2=document.createElement("div");
+msg2.textContent="第 "+(i+1)+" 部分「"+a.name+"」自动重出后仍不合格（"+badReason+"），已保留在上方。您可以重试本段，或先人工补齐后继续使用。";
+var retry2=document.createElement("button");
+retry2.type="button";retry2.className="btn2";retry2.textContent="重试第 "+(i+1)+" 部分（"+a.name+"）";
+retry2.addEventListener("click",function(){
+box2.className="err-box";
+setGenBanner("paperDone","doing","生成中…");
+setBusy(btn,true,"正在生成第 "+(i+1)+"/"+alloc.length+" 部分："+a.name+"…");
+runSegment(i);
+});
+var sample2=document.createElement("button");
+sample2.type="button";sample2.className="btn2";sample2.textContent="改用示例生成（兜底）";
+sample2.addEventListener("click",function(){box2.className="err-box";genSamplePaper();});
+box2.appendChild(msg2);box2.appendChild(retry2);box2.appendChild(sample2);
+box2.className="err-box show";
+box2.scrollIntoView({behavior:"smooth",block:"center"});
+setBusy(btn,false);refreshAiUI();updateAlloc();
+return;
+}
 runSegment(i+1);
 }).catch(function(err){
 /* 本段失败：保留已生成部分，可只重试本段，不整卷作废 */
