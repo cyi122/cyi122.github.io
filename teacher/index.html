@@ -739,7 +739,7 @@ function genSamplePaper(){
   $("paperEcho").textContent=extra?("已按您的补充要求："+extra):"未填写补充要求";
   $("paperResult").classList.add("show");
   setGenBanner("paperDone","done","✓ 生成完毕");
-  $("paperDone").scrollIntoView({behavior:"smooth"});
+  $("paperDone").scrollIntoView({behavior:"smooth",block:"center"});
   addHistory("出卷",title);
 }
 $("showAnswers").addEventListener("change",function(){
@@ -793,7 +793,7 @@ function genSampleLayer(){
   $("layerEcho").textContent=extra?("已按您的补充要求："+extra):"未填写补充要求";
   $("layerResult").classList.add("show");
   setGenBanner("layerDone","done","✓ 生成完毕");
-  $("layerDone").scrollIntoView({behavior:"smooth"});
+  $("layerDone").scrollIntoView({behavior:"smooth",block:"center"});
   addHistory("分层作业","《"+lesson+"》分层作业");
 }
 $("copyLayerBtn").addEventListener("click",function(){copyText(lastLayer);});
@@ -841,7 +841,7 @@ function genSampleCopy(){
   $("copyEcho").textContent=extra?("已按您的补充要求："+extra):"未填写补充要求";
   $("copyResult").classList.add("show");
   setGenBanner("copyDone","done","✓ 生成完毕");
-  $("copyDone").scrollIntoView({behavior:"smooth"});
+  $("copyDone").scrollIntoView({behavior:"smooth",block:"center"});
   addHistory("班级文案",type+"："+topic);
 }
 $("copyCopyBtn").addEventListener("click",function(){copyText(lastCopy);});
@@ -1197,14 +1197,15 @@ return [
 globalInfo,
 "本段模块：「"+a.name+"」，共 "+a.score+" 分、恰好 "+a.count+" 题，题号从 "+startNo+" 到 "+endNo+" 连续编号。",
 "硬性要求（违反任何一条，本段作废重出）：",
+"0. 只输出最终成品：严禁输出思考、推理、自我修正、备选方案和检查过程；每道题只出现一次最终版本；不许出现「修正」「重新选词」「最终确定」「再检查」「让我们」等自言自语字样。想改就在心里改好，只把改好的最终版写出来。",
 "1. 只输出本模块内容：先一行模块标题「"+a.name+"（"+a.score+" 分）」，然后是本模块全部题目；不要输出其他模块，不要输出整卷标题。",
 "2. 题数与题号：本模块必须恰好生成 "+a.count+" 题，一题不多、一题不少；题号从 "+startNo+" 起逐题加一、到 "+endNo+" 止，连续编号，不许跳号、不许缺号、不许重复号。题目里的小问用（1）（2）编号，不得占用大题号。",
 "3. 每道题都要有真实完整的内容：生字、词语、句子都要具体给出；阅读题必须附完整短文（长度适合"+grade+"），不能只写题干占位。",
 "4. 分值：每题标注分值；本模块各题分值之和必须恰好等于 "+a.score+" 分，输出前自己加一遍核对。",
 "5. 字词与课文范围符合"+version+grade+$("term").value+"水平，不超纲；题目用词与情境符合"+grade+"认知，涉及动物、植物、自然现象的特征必须写对（如白鹭羽毛是白色、丹顶鹤头顶有红斑），拿不准的特征不要写。",
 "6. 表达字数按年级限制：本卷为"+grade+"，写话/习作/口语表达稿的字数要求只能定在 "+wordRange+" 字之间（一二年级30-60字、三四年级100-200字、五六年级250-400字），不得超出该范围。",
-"7. 参考答案必须逐题齐全：题目输出完后，单独一行输出 ===参考答案与评分说明=== ，其后按题号 "+startNo+" 到 "+endNo+" 逐题给出参考答案与评分说明，与题目一一对应，一题不许漏，不许只给前几题。答案写之前先自查：凡是可数的（自然段数、空数、句子数、字数等）必须对着原文逐个清点，数准了再写；连线、选词等答案要与题面选项逐项对上。",
-"8. 输出前默默自检（不要输出自检过程）：①题数是否恰好 "+a.count+" 题；②题号是否从 "+startNo+" 到 "+endNo+" 连续无跳号；③各题分值之和是否等于 "+a.score+" 分；④参考答案是否 "+a.count+" 题逐题齐全且与题目对应。四项全部通过才输出，任何一项不对先改好再输出。",
+"7. 参考答案必须逐题齐全：题目输出完后，单独一行输出 ===参考答案与评分说明=== ，其后按题号 "+startNo+" 到 "+endNo+" 逐题给出参考答案与评分说明，与题目一一对应，一题不许漏，不许只给前几题。答案写之前先自查：凡是可数的（自然段数、空数、句子数、字数等）必须对着原文逐个清点，数准了再写；连线、选词等答案要与题面选项逐项对上。缺任何一题答案、或最后一题没写完整，都视为本段不合格。题目不得截断：最后一题（含全部小问）必须完整写完，再输出答案分隔行；宁可题目简短，也要完整，并留足篇幅把答案写全。",
+"8. 输出前默默自检（不要输出自检过程）：①题数是否恰好 "+a.count+" 题；②题号是否从 "+startNo+" 到 "+endNo+" 连续无跳号；③各题分值之和是否等于 "+a.score+" 分；④参考答案是否 "+a.count+" 题逐题齐全且与题目对应；⑤全文有没有思考过程或自我修正字样。五项全部通过才输出，任何一项不对先改好再输出。",
 "9. 纯文本输出，不要 Markdown 代码块。"
 ].join("\n");
 }
@@ -1212,7 +1213,7 @@ function runSegment(i){
 if(i>=alloc.length){
 assemble(true);
 setGenBanner("paperDone","done","✓ 生成完毕");
-$("paperDone").scrollIntoView({behavior:"smooth"});
+$("paperDone").scrollIntoView({behavior:"smooth",block:"center"});
 addHistory("出卷（AI）",title);
 setBusy(btn,false);refreshAiUI();updateAlloc();
 return;
@@ -1281,6 +1282,7 @@ var prompt=[
 "【C 档 · 基础】题量与难度降低，认读、描红、看图说话等具体任务；",
 "然后单独一行输出 ===特需支持版=== ，其后给出特需支持版：大字号排版友好的短句任务、步骤拆小、每步一件事，适合随班就读学生。",
 extra?("老师的补充要求（必须执行）："+extra+"。"):"",
+"只输出最终成品：严禁输出思考、推理、自我修正、备选方案和检查过程；每道题只出现一次最终版本；不许出现「修正」「最终确定」「再检查」等字样。",
 "纯文本输出，不要 Markdown 代码块；不要编造课文原文长段引用，生字词以该课常见字词为准并请老师核对。"
 ].filter(Boolean).join("\n");
 var btn=$("genLayerBtn");
@@ -1295,7 +1297,7 @@ $("layerSpecial").textContent=special;
 $("layerEcho").textContent="AI 生成 · 模型："+res.model+(extra?(" · 已按您的补充要求："+extra):"");
 $("layerResult").classList.add("show");
 setGenBanner("layerDone","done","✓ 生成完毕");
-$("layerDone").scrollIntoView({behavior:"smooth"});
+$("layerDone").scrollIntoView({behavior:"smooth",block:"center"});
 addHistory("分层作业（AI）","《"+lesson+"》分层作业");
 }).catch(function(err){
 setGenBanner("layerDone","fail","⚠ 生成失败");
@@ -1317,6 +1319,7 @@ var prompt=[
 "请写小学班级「"+type+"」，主题/事项："+topic+"。",
 "给出 3 个不同风格的完整版本（如简洁版、温馨版、分条版，按类型适配），每个版本可直接复制使用，落款与日期留空位用标注。",
 extra?("老师的补充要求（必须执行）："+extra+"。"):"",
+"只输出最终成品：严禁输出思考、推理、自我修正、备选方案和检查过程；每个版本只出现一次最终版；不许出现「修正」「最终确定」「再检查」等字样。",
 "不要出现真实学生姓名；纯文本输出，不要 Markdown 代码块。"
 ].filter(Boolean).join("\n");
 var btn=$("genCopyBtn");
@@ -1327,7 +1330,7 @@ $("copyBody").textContent=lastCopy;
 $("copyEcho").textContent="AI 生成 · 模型："+res.model+(extra?(" · 已按您的补充要求："+extra):"");
 $("copyResult").classList.add("show");
 setGenBanner("copyDone","done","✓ 生成完毕");
-$("copyDone").scrollIntoView({behavior:"smooth"});
+$("copyDone").scrollIntoView({behavior:"smooth",block:"center"});
 addHistory("班级文案（AI）",type+"："+topic);
 }).catch(function(err){
 setGenBanner("copyDone","fail","⚠ 生成失败");
