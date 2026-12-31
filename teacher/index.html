@@ -828,10 +828,28 @@ refreshAiUI();
 refreshAiUI();
 
 var AI_FALLBACK_MODELS=["ZhipuAI/GLM-5.3-Flash:auto","Qwen/Qwen3.8-Flash-Next"];
-function callModelOnce(a,model,prompt,maxTokens){
+function aiErr(msg,status,retryable){var e=new Error(msg);e.status=status||0;e.retryable=!!retryable;return e;}
+function parseSseLine(line,acc){
+line=line.trim();
+if(!line||line.indexOf("data:")!==0){return acc;}
+var payload=line.slice(5).trim();
+if(payload==="[DONE]"){return acc;}
+try{
+var data=JSON.parse(payload);
+var ch=data&&data.choices&&data.choices[0];
+var delta=ch&&(ch.delta||ch.message);
+if(delta&&delta.content){acc+=delta.content;}
+}catch(e){}
+return acc;
+}
+function callModelOnce(a,model,prompt,maxTokens,onToken){
 var endpoint=AI_ENDPOINTS[a.provider]||AI_ENDPOINTS.modelscope;
+var ctrl=(typeof AbortController!=="undefined")?new AbortController():null;
+var timer=ctrl?setTimeout(function(){ctrl.abort();},240000):null;
+function done(){if(timer){clearTimeout(timer);}}
 return fetch(endpoint,{
 method:"POST",
+signal:ctrl?ctrl.signal:undefined,
 headers:{"Content-Type":"application/json","Authorization":"Bearer "+a.key},
 body:JSON.stringify({
 model:model,
@@ -840,57 +858,102 @@ messages:[
 {role:"user",content:prompt}
 ],
 temperature:0.7,
-max_tokens:maxTokens||4000
+max_tokens:maxTokens||4000,
+stream:true
 })
 }).then(function(resp){
+if(!resp.ok){
 return resp.text().then(function(text){
+done();
 var data=null;
 try{data=JSON.parse(text);}catch(e){}
-if(!resp.ok){
-var detail=(data&&data.error&&(data.error.message||data.error.code))||text.slice(0,200);
+var detail=(data&&data.error&&(data.error.message||data.error.code))||"";
 if(resp.status===401||resp.status===403){
-throw new Error("Key 无效或无权限（HTTP "+resp.status+"）："+detail+"。请检查 Key 与服务商是否对应。");
-}
-if(resp.status===429){
-var e429=new Error("请求太频繁或额度受限（HTTP 429）："+detail+"。");
-e429.status=429;
-throw e429;
+throw aiErr("Key 无效或无权限（HTTP "+resp.status+"）"+(detail?"："+detail:"")+"。请检查 Key 与服务商是否对应。",resp.status,false);
 }
 if(resp.status===404){
-throw new Error("模型不存在或接口地址不对（HTTP 404）："+detail+"。请核对模型名。");
+throw aiErr("模型不存在或接口地址不对（HTTP 404）"+(detail?"："+detail:"")+"。请核对模型名。",404,false);
 }
-throw new Error("生成失败（HTTP "+resp.status+"）："+detail);
+if(resp.status===429){
+throw aiErr("请求太频繁或额度受限（HTTP 429）"+(detail?"："+detail:"")+"。",429,true);
 }
-var content=data&&data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content;
-if(!content){throw new Error("模型返回为空，请重试。");}
+if(resp.status===504){
+throw aiErr("生成超时（HTTP 504），模型响应太慢被网关掐断。",504,true);
+}
+if(resp.status===502||resp.status===503){
+throw aiErr("模型服务暂时不可用（HTTP "+resp.status+"）。",resp.status,true);
+}
+throw aiErr("生成失败（HTTP "+resp.status+"）"+(detail?"："+detail:"")+"。",resp.status,false);
+});
+}
+function finish(content){
+done();
+if(!content||!content.trim()){throw aiErr("模型返回为空。",502,true);}
 return {text:String(content).replace(/<think>[\s\S]*?<\/think>/g,"").trim(),model:model};
+}
+if(resp.body&&resp.body.getReader){
+var reader=resp.body.getReader();
+var decoder=new TextDecoder("utf-8");
+var buffer="",acc="";
+function pump(){
+return reader.read().then(function(r){
+if(r.done){
+buffer+=decoder.decode();
+buffer.split("\n").forEach(function(line){acc=parseSseLine(line,acc);});
+return finish(acc);
+}
+buffer+=decoder.decode(r.value,{stream:true});
+var lines=buffer.split("\n");
+buffer=lines.pop();
+lines.forEach(function(line){acc=parseSseLine(line,acc);});
+if(onToken&&acc){onToken(acc.replace(/<think>[\s\S]*?<\/think>/g,""));}
+return pump();
+});
+}
+return pump();
+}
+return resp.text().then(function(text){
+var acc="";
+text.split("\n").forEach(function(line){acc=parseSseLine(line,acc);});
+if(!acc){
+try{
+var data=JSON.parse(text);
+var c=data&&data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content;
+if(c){acc=c;}
+}catch(e){}
+}
+return finish(acc);
 });
 }).catch(function(err){
+done();
+if(err&&err.name==="AbortError"){
+throw aiErr("生成超时，等待太久已中断。",504,true);
+}
 if(err instanceof TypeError){
 var hint=a.provider==="zhipu"
 ?"智谱官方接口不支持浏览器跨域直连，这正是已知限制——请改用魔搭 ModelScope 通道（模型仍是智谱 GLM）。"
 :"请检查网络后重试；若持续失败，可能是服务商临时不可用。";
-throw new Error("跨域或网络失败，请求没发出去。"+hint);
+throw aiErr("跨域或网络失败，请求没发出去。"+hint,0,a.provider==="modelscope");
 }
 throw err;
 });
 }
-function callModel(prompt,maxTokens,onRetry){
+function callModel(prompt,maxTokens,onRetry,onToken){
 var a=aiSettings();
 var chain=[a.model];
 if(a.provider==="modelscope"){
 AI_FALLBACK_MODELS.forEach(function(m){if(chain.indexOf(m)<0){chain.push(m);}});
 }
 function attempt(i){
-return callModelOnce(a,chain[i],prompt,maxTokens).catch(function(err){
-if(err&&err.status===429&&i+1<chain.length){
-if(onRetry){onRetry(chain[i+1]);}
+return callModelOnce(a,chain[i],prompt,maxTokens,onToken).catch(function(err){
+if(err&&err.retryable&&i+1<chain.length){
+if(onRetry){onRetry(chain[i+1],err);}
 return attempt(i+1);
 }
-if(err&&err.status===429&&chain.length>1){
-throw new Error(err.message+"已依次试过 "+chain.join("、")+"，都繁忙。请稍等一会儿再试。");
+if(err&&err.retryable&&chain.length>1){
+throw new Error(err.message+"已依次试过 "+chain.join("、")+"，都没成功。请稍等一会儿再试。");
 }
-if(err&&err.status===429){
+if(err&&err.retryable){
 throw new Error(err.message+"请稍等一会儿再试。");
 }
 throw err;
@@ -950,7 +1013,7 @@ extra?("老师的补充要求（必须执行）："+extra+"。"):"",
 ].filter(Boolean).join("\n");
 var btn=$("genPaperBtn");
 setBusy(btn,true);
-callModel(prompt,6000,function(){btn.textContent="主模型繁忙，正在换备用模型重试…";}).then(function(res){
+callModel(prompt,6000,function(){btn.textContent="主模型繁忙/超时，正在换备用模型重试…";$("paperBody").textContent="";},function(part){$("paperResult").classList.add("show");$("paperEcho").textContent="AI 生成中…（流式输出）";$("paperBody").textContent=part;}).then(function(res){
 var parts=splitByMarker(res.text,"===参考答案与评分说明===");
 lastPaper=title+"\nAI 生成 · 模型："+res.model+" · 请老师核对后使用\n\n"+parts[0];
 lastAnswers=parts[1]?("参考答案与评分说明\n\n"+parts[1]):"（模型未单独输出参考答案，请重新生成或人工拟定）";
@@ -986,7 +1049,7 @@ extra?("老师的补充要求（必须执行）："+extra+"。"):"",
 ].filter(Boolean).join("\n");
 var btn=$("genLayerBtn");
 setBusy(btn,true);
-callModel(prompt,4000,function(){btn.textContent="主模型繁忙，正在换备用模型重试…";}).then(function(res){
+callModel(prompt,4000,function(){btn.textContent="主模型繁忙/超时，正在换备用模型重试…";$("layerBody").textContent="";},function(part){$("layerResult").classList.add("show");$("layerEcho").textContent="AI 生成中…（流式输出）";$("layerBody").textContent=part;}).then(function(res){
 var parts=splitByMarker(res.text,"===特需支持版===");
 var body="《"+lesson+"》分层作业（"+grade+" · 侧重："+focus+"）\nAI 生成 · 模型："+res.model+" · 请老师核对后使用\n\n"+parts[0];
 var special=parts[1]||"（模型未单独输出特需支持版，请重新生成）";
@@ -1019,7 +1082,7 @@ extra?("老师的补充要求（必须执行）："+extra+"。"):"",
 ].filter(Boolean).join("\n");
 var btn=$("genCopyBtn");
 setBusy(btn,true);
-callModel(prompt,2500,function(){btn.textContent="主模型繁忙，正在换备用模型重试…";}).then(function(res){
+callModel(prompt,2500,function(){btn.textContent="主模型繁忙/超时，正在换备用模型重试…";$("copyBody").textContent="";},function(part){$("copyResult").classList.add("show");$("copyEcho").textContent="AI 生成中…（流式输出）";$("copyBody").textContent=part;}).then(function(res){
 lastCopy=type+" · "+topic+"\nAI 生成 · 模型："+res.model+"\n\n"+res.text;
 $("copyBody").textContent=lastCopy;
 $("copyEcho").textContent="AI 生成 · 模型："+res.model+(extra?(" · 已按您的补充要求："+extra):"");
