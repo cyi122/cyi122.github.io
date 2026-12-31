@@ -1169,7 +1169,7 @@ extra?("老师的补充要求（必须执行）："+extra+"。"):""
 var btn=$("genPaperBtn");
 var segBodies=[],segAnswers=[],modelsUsed=[];
 function headerText(){
-return title+"\nAI 生成 · 模型："+(modelsUsed.length?modelsUsed.join("、"):"生成中")+" · 请老师核对后使用\n";
+return title+"\n";
 }
 function renderProgress(currentRaw){
 var done=segBodies.join("\n\n");
@@ -1289,7 +1289,7 @@ var btn=$("genLayerBtn");
 setBusy(btn,true);
 callModel(prompt,2500,function(next,err,waitSec){btn.textContent=waitSec?("模型限流，等待 "+waitSec+" 秒后自动重试一次…"):"主模型繁忙/超时，正在换备用模型重试…";$("layerBody").textContent="";},function(part){$("layerResult").classList.add("show");$("layerEcho").textContent="AI 生成中…（流式输出）";$("layerBody").textContent=part;}).then(function(res){
 var parts=splitByMarker(res.text,"===特需支持版===");
-var body="《"+lesson+"》分层作业（"+grade+" · 侧重："+focus+"）\nAI 生成 · 模型："+res.model+" · 请老师核对后使用\n\n"+parts[0];
+var body="《"+lesson+"》分层作业（"+grade+" · 侧重："+focus+"）\n\n"+parts[0];
 var special=parts[1]||"（模型未单独输出特需支持版，请重新生成）";
 lastLayer=body+"\n\n【特需支持版】\n"+special;
 $("layerBody").textContent=body;
@@ -1325,7 +1325,7 @@ extra?("老师的补充要求（必须执行）："+extra+"。"):"",
 var btn=$("genCopyBtn");
 setBusy(btn,true);
 callModel(prompt,2500,function(next,err,waitSec){btn.textContent=waitSec?("模型限流，等待 "+waitSec+" 秒后自动重试一次…"):"主模型繁忙/超时，正在换备用模型重试…";$("copyBody").textContent="";},function(part){$("copyResult").classList.add("show");$("copyEcho").textContent="AI 生成中…（流式输出）";$("copyBody").textContent=part;}).then(function(res){
-lastCopy=type+" · "+topic+"\nAI 生成 · 模型："+res.model+"\n\n"+res.text;
+lastCopy=type+" · "+topic+"\n\n"+res.text;
 $("copyBody").textContent=lastCopy;
 $("copyEcho").textContent="AI 生成 · 模型："+res.model+(extra?(" · 已按您的补充要求："+extra):"");
 $("copyResult").classList.add("show");
