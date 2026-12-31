@@ -251,6 +251,7 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
       <div class="paper" id="paperAnswers" style="display:none;margin-top:10px"></div>
       <button class="btn2" id="copyPaperBtn" type="button">复制试卷</button>
       <button class="btn2" id="downloadPaperBtn" type="button">下载 txt</button>
+      <button class="btn2" id="wordPaperBtn" type="button">保存 Word</button>
     </div>
   </section>
 
@@ -292,6 +293,7 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
       <div class="paper big" id="layerSpecial"></div>
       <button class="btn2" id="copyLayerBtn" type="button">复制全部</button>
       <button class="btn2" id="downloadLayerBtn" type="button">下载 txt</button>
+      <button class="btn2" id="wordLayerBtn" type="button">保存 Word</button>
     </div>
   </section>
 
@@ -322,6 +324,7 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
       <div class="paper" id="copyBody"></div>
       <button class="btn2" id="copyCopyBtn" type="button">复制全部</button>
       <button class="btn2" id="downloadCopyBtn" type="button">下载 txt</button>
+      <button class="btn2" id="wordCopyBtn" type="button">保存 Word</button>
     </div>
   </section>
 
@@ -619,6 +622,52 @@ function downloadText(filename,text){
   document.body.appendChild(a);a.click();
   setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);
 }
+function escHtml(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function textToWordHtml(text){
+  var lines=text.split("\n"),out=[],i=0;
+  function isTableRow(l){return /^\s*\|.*\|\s*$/.test(l);}
+  function isSepRow(l){return /^\s*\|[\s:|-]+\|\s*$/.test(l);}
+  while(i<lines.length){
+    if(isTableRow(lines[i])){
+      var rows=[];
+      while(i<lines.length&&isTableRow(lines[i])){
+        if(!isSepRow(lines[i])){
+          rows.push(lines[i].trim().replace(/^\||\|$/g,"").split("|").map(function(c){return c.trim();}));
+        }
+        i++;
+      }
+      if(rows.length){
+        out.push('<table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse">');
+        rows.forEach(function(r,ri){
+          out.push("<tr>"+r.map(function(c){
+            return ri===0?'<th style="background:#f0f0f0">'+escHtml(c)+"</th>":"<td>"+escHtml(c)+"</td>";
+          }).join("")+"</tr>");
+        });
+        out.push("</table>");
+      }
+      continue;
+    }
+    var line=lines[i];i++;
+    if(line.trim()===""){out.push("<p>&nbsp;</p>");}
+    else{out.push("<p>"+escHtml(line).replace(/ {2,}/g,function(m){return "&nbsp;".repeat(m.length);})+"</p>");}
+  }
+  return out.join("\n");
+}
+function saveWord(prefix,text){
+  if(!text||!text.trim()){alert("还没有生成内容，请先生成再保存 Word");return;}
+  var d=new Date();
+  var stamp=d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0");
+  var html='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">'
+    +'<head><meta charset="utf-8"><title>'+escHtml(prefix)+'</title>'
+    +'<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->'
+    +'<style>body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;font-size:12pt;line-height:1.7}p{margin:0 0 6pt}table{margin:6pt 0}td,th{font-size:11pt}</style></head><body>'
+    +textToWordHtml(text)+"</body></html>";
+  var blob=new Blob(["\ufeff"+html],{type:"application/msword"});
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download=prefix+"-"+stamp+".doc";
+  document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);
+}
 function splitScore(total,count){
   var base=Math.floor(total/count),rest=total-base*count,out=[];
   for(var i=0;i<count;i++){out.push(base+(i<rest?1:0));}
@@ -702,6 +751,9 @@ $("copyPaperBtn").addEventListener("click",function(){
 $("downloadPaperBtn").addEventListener("click",function(){
   downloadText("教师助手-示例试卷.txt",lastPaper+"\n\n"+lastAnswers);
 });
+$("wordPaperBtn").addEventListener("click",function(){
+  saveWord("试卷",(lastPaper+"\n\n"+lastAnswers).trim()?lastPaper+"\n\n"+lastAnswers:"");
+});
 
 /* 分层作业 */
 var lastLayer="";
@@ -748,6 +800,7 @@ $("copyLayerBtn").addEventListener("click",function(){copyText(lastLayer);});
 $("downloadLayerBtn").addEventListener("click",function(){
   downloadText("教师助手-分层作业.txt",lastLayer);
 });
+$("wordLayerBtn").addEventListener("click",function(){saveWord("分层作业",lastLayer);});
 
 /* 班级文案 */
 var lastCopy="";
@@ -795,6 +848,7 @@ $("copyCopyBtn").addEventListener("click",function(){copyText(lastCopy);});
 $("downloadCopyBtn").addEventListener("click",function(){
   downloadText("教师助手-班级文案.txt",lastCopy);
 });
+$("wordCopyBtn").addEventListener("click",function(){saveWord("班级文案",lastCopy);});
 
 
 /* ===== 内测真生成（Key 只存本机 localStorage） ===== */
