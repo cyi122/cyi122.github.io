@@ -1058,7 +1058,7 @@ if(i<0){return [text.trim(),""];}
 return [text.slice(0,i).trim(),text.slice(i+marker.length).trim()];
 }
 
-/* 出卷真生成 */
+/* 出卷真生成（按模块分段，避免整卷长生成被限流/超时） */
 $("genPaperBtn").addEventListener("click",function(){
 if(!updateAlloc()){return;}
 if(!aiReady()){genSamplePaper();return;}
@@ -1071,37 +1071,101 @@ var extra=$("examExtra").value.trim();
 var alloc=readAlloc().filter(function(a){return a.score>0&&a.count>0;});
 var title=version+grade+$("term").value+"语文"+($("unit").value==="全册（期末）"?"期末模拟":$("unit").value+"练习");
 var allocText=alloc.map(function(a){return a.name+" "+a.score+" 分、"+a.count+" 题";}).join("；");
-var prompt=[
-"请命制一份可直接打印使用的小学语文试卷，要求如下：",
+var globalInfo=[
 "学科：语文；年级："+grade+"；册别："+$("term").value+"；范围："+$("unit").value+"；教材版本："+version+"；所在城市："+($("city").value||"未选择")+"；难度："+$("difficulty").value+"。",
-"情境主题（整卷贯穿）："+ctx+"。",
+"情境主题（整卷贯穿，本段也要融入）："+ctx+"。",
 "选用题型："+(types.length?types.join("、"):"情境化新题型")+"。不要用孤立的看拼音写词语、辨字组词、近反义词等老题型堆砌，要情境化命题。",
-"模块分值与题量（必须严格遵守）："+allocText+"；总分 "+targetScore+" 分。",
-extra?("老师的补充要求（必须执行）："+extra+"。"):"",
-"硬性要求：",
-"1. 每道题都要有真实完整的内容：生字、词语、句子都要具体给出；阅读题必须附完整短文（长度适合"+grade+"），不能只写题干占位。",
-"2. 每题标注分值；同一模块各题分值之和必须等于该模块分值，全卷合计 "+targetScore+" 分。",
-"3. 字词与课文范围符合"+version+grade+$("term").value+"水平，不超纲。",
-"4. 先输出试卷正文（标题、模块标题、题目），然后单独一行输出 ===参考答案与评分说明=== ，其后逐题给出参考答案与评分说明。",
-"5. 纯文本输出，不要 Markdown 代码块。"
+"整卷结构（总分 "+targetScore+" 分）："+allocText+"。",
+extra?("老师的补充要求（必须执行）："+extra+"。"):""
 ].filter(Boolean).join("\n");
 var btn=$("genPaperBtn");
-setBusy(btn,true);
-callModel(prompt,6000,function(){btn.textContent="主模型繁忙/超时，正在换备用模型重试…";$("paperBody").textContent="";},function(part){$("paperResult").classList.add("show");$("paperEcho").textContent="AI 生成中…（流式输出）";$("paperBody").textContent=part;}).then(function(res){
-var parts=splitByMarker(res.text,"===参考答案与评分说明===");
-lastPaper=title+"\nAI 生成 · 模型："+res.model+" · 请老师核对后使用\n\n"+parts[0];
-lastAnswers=parts[1]?("参考答案与评分说明\n\n"+parts[1]):"（模型未单独输出参考答案，请重新生成或人工拟定）";
+var segBodies=[],segAnswers=[],modelsUsed=[];
+function headerText(){
+return title+"\nAI 生成 · 模型："+(modelsUsed.length?modelsUsed.join("、"):"生成中")+" · 请老师核对后使用\n";
+}
+function renderProgress(currentRaw){
+var done=segBodies.join("\n\n");
+$("paperBody").textContent=headerText()+(done?"\n"+done:"")+(currentRaw?"\n\n"+currentRaw:"");
+}
+function assemble(complete){
+lastPaper=headerText()+"\n"+segBodies.join("\n\n");
+var ans=alloc.slice(0,segAnswers.length).map(function(a,i){
+return "【"+a.name+"】\n"+(segAnswers[i]||"（本模块模型未单独输出参考答案，请人工拟定）");
+}).join("\n\n");
+lastAnswers="参考答案与评分说明\n\n"+ans;
 $("paperBody").textContent=lastPaper;
 $("paperAnswers").textContent=lastAnswers;
-$("paperEcho").textContent="AI 生成 · 模型："+res.model+(extra?(" · 已按您的补充要求："+extra):"");
+$("paperEcho").textContent="AI 生成 · 模型："+modelsUsed.join("、")+(extra?(" · 已按您的补充要求："+extra):"")+(complete?"":" · 尚未生成完整");
 $("paperResult").classList.add("show");
+}
+function segPrompt(i){
+var a=alloc[i];
+var startNo=alloc.slice(0,i).reduce(function(s,x){return s+x.count;},0)+1;
+return [
+"请为一份小学语文试卷命制其中一个模块的题目（整卷分段生成，你只负责本段），要求如下：",
+globalInfo,
+"本段模块：「"+a.name+"」，共 "+a.score+" 分、"+a.count+" 题，题号从 "+startNo+" 开始连续编号。",
+"硬性要求：",
+"1. 只输出本模块内容：先一行模块标题「"+a.name+"（"+a.score+" 分）」，然后是本模块全部题目；不要输出其他模块，不要输出整卷标题。",
+"2. 每道题都要有真实完整的内容：生字、词语、句子都要具体给出；阅读题必须附完整短文（长度适合"+grade+"），不能只写题干占位。",
+"3. 每题标注分值；本模块各题分值之和必须等于 "+a.score+" 分。",
+"4. 字词与课文范围符合"+version+grade+$("term").value+"水平，不超纲。",
+"5. 题目输出完后，单独一行输出 ===参考答案与评分说明=== ，其后逐题给出本模块的参考答案与评分说明（题号与题目对应）。",
+"6. 纯文本输出，不要 Markdown 代码块。"
+].join("\n");
+}
+function runSegment(i){
+if(i>=alloc.length){
+assemble(true);
 $("paperResult").scrollIntoView({behavior:"smooth"});
 addHistory("出卷（AI）",title);
+setBusy(btn,false);refreshAiUI();updateAlloc();
+return;
+}
+var a=alloc[i];
+var label="正在生成第 "+(i+1)+"/"+alloc.length+" 部分："+a.name+"…";
+btn.textContent=label;
+$("paperResult").classList.add("show");
+$("paperEcho").textContent=label;
+renderProgress("");
+callModel(segPrompt(i),1800,function(){
+btn.textContent="第 "+(i+1)+" 部分（"+a.name+"）主模型繁忙/超时，正在换备用模型重试…";
+renderProgress("");
+},function(part){
+$("paperEcho").textContent=label+"（流式输出）";
+renderProgress(splitByMarker(part,"===参考答案与评分说明===")[0]);
+}).then(function(res){
+var parts=splitByMarker(res.text,"===参考答案与评分说明===");
+segBodies[i]=parts[0];
+segAnswers[i]=parts[1]||"";
+if(modelsUsed.indexOf(res.model)<0){modelsUsed.push(res.model);}
+runSegment(i+1);
 }).catch(function(err){
-showGenError("paperError",err,genSamplePaper);
-}).then(function(){
+/* 本段失败：保留已生成部分，可只重试本段，不整卷作废 */
+assemble(false);
+var box=$("paperError");
+box.innerHTML="";
+var msg=document.createElement("div");
+msg.textContent="第 "+(i+1)+" 部分「"+a.name+"」生成失败："+(err&&err.message?err.message:err)
++(i>0?("已生成的 "+i+" 个模块已保留在上方，不用重来。"):"");
+var retry=document.createElement("button");
+retry.type="button";retry.className="btn2";retry.textContent="重试第 "+(i+1)+" 部分（"+a.name+"）";
+retry.addEventListener("click",function(){
+box.className="err-box";
+setBusy(btn,true,"正在生成第 "+(i+1)+"/"+alloc.length+" 部分："+a.name+"…");
+runSegment(i);
+});
+var sample=document.createElement("button");
+sample.type="button";sample.className="btn2";sample.textContent="改用示例生成（兜底）";
+sample.addEventListener("click",function(){box.className="err-box";genSamplePaper();});
+box.appendChild(msg);box.appendChild(retry);box.appendChild(sample);
+box.className="err-box show";
+box.scrollIntoView({behavior:"smooth",block:"center"});
 setBusy(btn,false);refreshAiUI();updateAlloc();
 });
+}
+setBusy(btn,true,"正在生成第 1/"+alloc.length+" 部分："+alloc[0].name+"…");
+runSegment(0);
 });
 
 /* 分层真生成 */
@@ -1123,7 +1187,7 @@ extra?("老师的补充要求（必须执行）："+extra+"。"):"",
 ].filter(Boolean).join("\n");
 var btn=$("genLayerBtn");
 setBusy(btn,true);
-callModel(prompt,4000,function(){btn.textContent="主模型繁忙/超时，正在换备用模型重试…";$("layerBody").textContent="";},function(part){$("layerResult").classList.add("show");$("layerEcho").textContent="AI 生成中…（流式输出）";$("layerBody").textContent=part;}).then(function(res){
+callModel(prompt,2500,function(){btn.textContent="主模型繁忙/超时，正在换备用模型重试…";$("layerBody").textContent="";},function(part){$("layerResult").classList.add("show");$("layerEcho").textContent="AI 生成中…（流式输出）";$("layerBody").textContent=part;}).then(function(res){
 var parts=splitByMarker(res.text,"===特需支持版===");
 var body="《"+lesson+"》分层作业（"+grade+" · 侧重："+focus+"）\nAI 生成 · 模型："+res.model+" · 请老师核对后使用\n\n"+parts[0];
 var special=parts[1]||"（模型未单独输出特需支持版，请重新生成）";
