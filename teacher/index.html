@@ -142,9 +142,11 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
 <input type="password" id="aiKey" placeholder="粘贴您的 Key" autocomplete="off">
 <div>
 <button class="btn2" id="saveAiBtn" type="button">保存设置</button>
+<button class="btn2" id="testAiBtn" type="button">测试连接</button>
 <button class="btn2" id="clearAiBtn" type="button">清除 Key</button>
 </div>
 <div class="ai-status none" id="aiStatus">未设置 Key：当前为示例生成</div>
+<div class="ai-status" id="aiTestResult" style="display:none;white-space:pre-wrap;overflow-wrap:anywhere"></div>
 </div>
 
 <!-- 出卷 -->
@@ -829,6 +831,67 @@ $("clearAiBtn").addEventListener("click",function(){
 try{localStorage.removeItem("teacher-ai-settings");}catch(e){}
 $("aiKey").value="";
 refreshAiUI();
+});
+$("testAiBtn").addEventListener("click",function(){
+var provider=$("aiProvider").value;
+var model=$("aiModel").value.trim()||AI_DEFAULT_MODELS[provider];
+var key=$("aiKey").value.trim();
+var box=$("aiTestResult"),btn=$("testAiBtn");
+box.style.display="block";
+if(!key){box.className="ai-status none";box.textContent="请先粘贴 Key 再测试连接。";return;}
+btn.disabled=true;btn.textContent="测试中…";
+box.className="ai-status none";
+box.textContent="正在测试连接（"+(provider==="zhipu"?"智谱官方":"魔搭 ModelScope")+" · "+model+"）…";
+var ctrl=(typeof AbortController!=="undefined")?new AbortController():null;
+var timer=ctrl?setTimeout(function(){ctrl.abort();},30000):null;
+function finish(ok,msg){
+if(timer){clearTimeout(timer);}
+btn.disabled=false;btn.textContent="测试连接";
+box.className="ai-status "+(ok?"ok":"none");
+box.textContent=msg;
+}
+fetch(AI_ENDPOINTS[provider]||AI_ENDPOINTS.modelscope,{
+method:"POST",
+signal:ctrl?ctrl.signal:undefined,
+headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
+body:JSON.stringify({
+model:model,
+messages:[{role:"user",content:"只回一个字：好"}],
+max_tokens:16,
+stream:false
+})
+}).then(function(resp){
+return resp.text().then(function(text){
+if(resp.ok){
+var reply="";
+try{
+var data=JSON.parse(text);
+var ch=data&&data.choices&&data.choices[0];
+var m=ch&&(ch.message||ch.delta);
+if(m&&m.content){reply=String(m.content).trim();}
+}catch(e){}
+if(reply){finish(true,"连接成功（HTTP "+resp.status+"）· 模型回复：「"+reply+"」");}
+else{finish(false,"接口返回成功（HTTP "+resp.status+"）但没有回复内容，原始返回："+text.slice(0,200));}
+return;
+}
+var hint="";
+if(resp.status===429){
+hint=provider==="modelscope"
+?"\n提示：可能是模型繁忙，也可能是魔搭账号未绑定阿里云/未实名或免费额度不足，请到魔搭个人中心核对。"
+:"\n提示：可能是模型繁忙或额度/限流受限，请稍后再试，或核对智谱账号额度。";
+}else if(resp.status===401||resp.status===403){
+hint="\n提示：Key 无效或无权限，请检查 Key 与服务商是否对应。";
+}else if(resp.status===404){
+hint="\n提示：模型不存在或接口地址不对，请核对模型名。";
+}
+finish(false,"连接失败（HTTP "+resp.status+"）："+text.slice(0,200)+hint);
+});
+}).catch(function(err){
+var aborted=err&&err.name==="AbortError";
+finish(false,aborted
+?"连接失败：30 秒内没有响应（超时）。请稍后再试，或换一个模型。"
+:"连接失败：网络错误或被浏览器跨域拦截（"+(err&&err.message?err.message:err)+"）。"+(provider==="zhipu"?"智谱官方直连常被跨域拦截，建议改用魔搭通道。":"请检查网络后重试。"));
+});
 });
 refreshAiUI();
 
