@@ -124,7 +124,7 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
   <!-- 内测设置 -->
 <div class="card" id="aiSettings">
 <h2>内测设置 · 真生成</h2>
-<p class="hint">内测快测版：填入您自己的 Key 后，三个板块都改为 AI 真生成。Key 只保存在本机浏览器（localStorage），不会写进网页代码，也不会上传到本站。推荐魔搭通道（浏览器可直连，模型仍是智谱 GLM）；智谱官方直连可能被浏览器跨域拦截。</p>
+<p class="hint">内测快测版：填入您自己的 Key 后，三个板块都改为 AI 真生成。Key 只保存在本机浏览器（localStorage），不会写进网页代码，也不会上传到本站。推荐魔搭通道（浏览器可直连，默认模型 ZhipuAI/GLM-5.3-Flash:auto，仍是智谱 GLM）；智谱官方直连可能被浏览器跨域拦截。</p>
 <div class="grid2">
 <div>
 <label class="f" for="aiProvider">服务商</label>
@@ -135,7 +135,7 @@ nav.tabbar button.on{color:var(--accent);font-weight:600}
 </div>
 <div>
 <label class="f" for="aiModel">模型名</label>
-<input type="text" id="aiModel" value="ZhipuAI/GLM-4.7-Flash">
+<input type="text" id="aiModel" value="ZhipuAI/GLM-5.3-Flash:auto">
 </div>
 </div>
 <label class="f" for="aiKey">API Key（只存本机）</label>
@@ -777,11 +777,16 @@ var AI_ENDPOINTS={
 modelscope:"https://api-inference.modelscope.cn/v1/chat/completions",
 zhipu:"https://open.bigmodel.cn/api/paas/v4/chat/completions"
 };
-var AI_DEFAULT_MODELS={modelscope:"ZhipuAI/GLM-4.7-Flash",zhipu:"glm-4.7-flash"};
+var AI_DEFAULT_MODELS={modelscope:"ZhipuAI/GLM-5.3-Flash:auto",zhipu:"glm-4.7-flash"};
+var AI_OLD_DEFAULT_MODEL="ZhipuAI/GLM-4.7-Flash";
 function aiSettings(){return store("teacher-ai-settings")||null;}
 function aiReady(){var a=aiSettings();return!!(a&&a.key);}
 function refreshAiUI(){
 var a=aiSettings();
+if(a&&(a.provider||"modelscope")==="modelscope"&&a.model===AI_OLD_DEFAULT_MODEL){
+a.model=AI_DEFAULT_MODELS.modelscope;
+store("teacher-ai-settings",a);
+}
 if(a){
 $("aiProvider").value=a.provider||"modelscope";
 $("aiModel").value=a.model||AI_DEFAULT_MODELS[$("aiProvider").value];
@@ -805,7 +810,7 @@ $("copyHint").textContent=(ready?"将调用上方设置的模型真生成，内�
 }
 $("aiProvider").addEventListener("change",function(){
 var cur=$("aiModel").value.trim();
-if(!cur||cur===AI_DEFAULT_MODELS.modelscope||cur===AI_DEFAULT_MODELS.zhipu){
+if(!cur||cur===AI_DEFAULT_MODELS.modelscope||cur===AI_OLD_DEFAULT_MODEL||cur===AI_DEFAULT_MODELS.zhipu){
 $("aiModel").value=AI_DEFAULT_MODELS[$("aiProvider").value];
 }
 });
@@ -827,7 +832,7 @@ refreshAiUI();
 });
 refreshAiUI();
 
-var AI_FALLBACK_MODELS=["ZhipuAI/GLM-5.3-Flash:auto","Qwen/Qwen3.8-Flash-Next"];
+var AI_FALLBACK_MODELS=["Qwen/Qwen3.8-Flash-Next","ZhipuAI/GLM-4.7-Flash"];
 function aiErr(msg,status,retryable){var e=new Error(msg);e.status=status||0;e.retryable=!!retryable;return e;}
 function parseSseLine(line,acc){
 line=line.trim();
@@ -846,7 +851,10 @@ function callModelOnce(a,model,prompt,maxTokens,onToken){
 var endpoint=AI_ENDPOINTS[a.provider]||AI_ENDPOINTS.modelscope;
 var ctrl=(typeof AbortController!=="undefined")?new AbortController():null;
 var timer=ctrl?setTimeout(function(){ctrl.abort();},240000):null;
-function done(){if(timer){clearTimeout(timer);}}
+var firstTimedOut=false,gotContent=false;
+var firstTimer=ctrl?setTimeout(function(){if(!gotContent){firstTimedOut=true;ctrl.abort();}},30000):null;
+function markContent(){if(!gotContent){gotContent=true;if(firstTimer){clearTimeout(firstTimer);}}}
+function done(){if(timer){clearTimeout(timer);}if(firstTimer){clearTimeout(firstTimer);}}
 return fetch(endpoint,{
 method:"POST",
 signal:ctrl?ctrl.signal:undefined,
@@ -906,6 +914,7 @@ buffer+=decoder.decode(r.value,{stream:true});
 var lines=buffer.split("\n");
 buffer=lines.pop();
 lines.forEach(function(line){acc=parseSseLine(line,acc);});
+if(acc){markContent();}
 if(onToken&&acc){onToken(acc.replace(/<think>[\s\S]*?<\/think>/g,""));}
 return pump();
 });
@@ -913,6 +922,7 @@ return pump();
 return pump();
 }
 return resp.text().then(function(text){
+markContent();
 var acc="";
 text.split("\n").forEach(function(line){acc=parseSseLine(line,acc);});
 if(!acc){
@@ -927,6 +937,7 @@ return finish(acc);
 }).catch(function(err){
 done();
 if(err&&err.name==="AbortError"){
+if(firstTimedOut){throw aiErr("首字超时：30 秒内模型没有任何响应，已中断。",504,true);}
 throw aiErr("生成超时，等待太久已中断。",504,true);
 }
 if(err instanceof TypeError){
