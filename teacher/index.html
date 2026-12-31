@@ -827,14 +827,14 @@ refreshAiUI();
 });
 refreshAiUI();
 
-function callModel(prompt,maxTokens){
-var a=aiSettings();
+var AI_FALLBACK_MODELS=["ZhipuAI/GLM-5.3-Flash:auto","Qwen/Qwen3.8-Flash-Next"];
+function callModelOnce(a,model,prompt,maxTokens){
 var endpoint=AI_ENDPOINTS[a.provider]||AI_ENDPOINTS.modelscope;
 return fetch(endpoint,{
 method:"POST",
 headers:{"Content-Type":"application/json","Authorization":"Bearer "+a.key},
 body:JSON.stringify({
-model:a.model,
+model:model,
 messages:[
 {role:"system",content:"你是一名经验丰富的小学语文教师与命题专家，输出可直接使用的中文纯文本，不要用 Markdown 代码块，不要解释你的思考过程。"},
 {role:"user",content:prompt}
@@ -852,7 +852,9 @@ if(resp.status===401||resp.status===403){
 throw new Error("Key 无效或无权限（HTTP "+resp.status+"）："+detail+"。请检查 Key 与服务商是否对应。");
 }
 if(resp.status===429){
-throw new Error("请求太频繁或额度受限（HTTP 429）："+detail+"。请稍等一会儿再试。");
+var e429=new Error("请求太频繁或额度受限（HTTP 429）："+detail+"。");
+e429.status=429;
+throw e429;
 }
 if(resp.status===404){
 throw new Error("模型不存在或接口地址不对（HTTP 404）："+detail+"。请核对模型名。");
@@ -861,7 +863,7 @@ throw new Error("生成失败（HTTP "+resp.status+"）："+detail);
 }
 var content=data&&data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content;
 if(!content){throw new Error("模型返回为空，请重试。");}
-return String(content).replace(/<think>[\s\S]*?<\/think>/g,"").trim();
+return {text:String(content).replace(/<think>[\s\S]*?<\/think>/g,"").trim(),model:model};
 });
 }).catch(function(err){
 if(err instanceof TypeError){
@@ -872,6 +874,29 @@ throw new Error("跨域或网络失败，请求没发出去。"+hint);
 }
 throw err;
 });
+}
+function callModel(prompt,maxTokens,onRetry){
+var a=aiSettings();
+var chain=[a.model];
+if(a.provider==="modelscope"){
+AI_FALLBACK_MODELS.forEach(function(m){if(chain.indexOf(m)<0){chain.push(m);}});
+}
+function attempt(i){
+return callModelOnce(a,chain[i],prompt,maxTokens).catch(function(err){
+if(err&&err.status===429&&i+1<chain.length){
+if(onRetry){onRetry(chain[i+1]);}
+return attempt(i+1);
+}
+if(err&&err.status===429&&chain.length>1){
+throw new Error(err.message+"已依次试过 "+chain.join("、")+"，都繁忙。请稍等一会儿再试。");
+}
+if(err&&err.status===429){
+throw new Error(err.message+"请稍等一会儿再试。");
+}
+throw err;
+});
+}
+return attempt(0);
 }
 function setBusy(btn,busy,label){
 if(busy){btn.dataset.label=btn.textContent;btn.disabled=true;btn.textContent=label||"AI 生成中…约需十几秒，请勿重复点击";}
@@ -925,14 +950,13 @@ extra?("老师的补充要求（必须执行）："+extra+"。"):"",
 ].filter(Boolean).join("\n");
 var btn=$("genPaperBtn");
 setBusy(btn,true);
-callModel(prompt,6000).then(function(text){
-var parts=splitByMarker(text,"===参考答案与评分说明===");
-var a=aiSettings();
-lastPaper=title+"\nAI 生成 · 模型："+a.model+" · 请老师核对后使用\n\n"+parts[0];
+callModel(prompt,6000,function(){btn.textContent="主模型繁忙，正在换备用模型重试…";}).then(function(res){
+var parts=splitByMarker(res.text,"===参考答案与评分说明===");
+lastPaper=title+"\nAI 生成 · 模型："+res.model+" · 请老师核对后使用\n\n"+parts[0];
 lastAnswers=parts[1]?("参考答案与评分说明\n\n"+parts[1]):"（模型未单独输出参考答案，请重新生成或人工拟定）";
 $("paperBody").textContent=lastPaper;
 $("paperAnswers").textContent=lastAnswers;
-$("paperEcho").textContent="AI 生成 · 模型："+a.model+(extra?(" · 已按您的补充要求："+extra):"");
+$("paperEcho").textContent="AI 生成 · 模型："+res.model+(extra?(" · 已按您的补充要求："+extra):"");
 $("paperResult").classList.add("show");
 $("paperResult").scrollIntoView({behavior:"smooth"});
 addHistory("出卷（AI）",title);
@@ -962,15 +986,14 @@ extra?("老师的补充要求（必须执行）："+extra+"。"):"",
 ].filter(Boolean).join("\n");
 var btn=$("genLayerBtn");
 setBusy(btn,true);
-callModel(prompt,4000).then(function(text){
-var parts=splitByMarker(text,"===特需支持版===");
-var a=aiSettings();
-var body="《"+lesson+"》分层作业（"+grade+" · 侧重："+focus+"）\nAI 生成 · 模型："+a.model+" · 请老师核对后使用\n\n"+parts[0];
+callModel(prompt,4000,function(){btn.textContent="主模型繁忙，正在换备用模型重试…";}).then(function(res){
+var parts=splitByMarker(res.text,"===特需支持版===");
+var body="《"+lesson+"》分层作业（"+grade+" · 侧重："+focus+"）\nAI 生成 · 模型："+res.model+" · 请老师核对后使用\n\n"+parts[0];
 var special=parts[1]||"（模型未单独输出特需支持版，请重新生成）";
 lastLayer=body+"\n\n【特需支持版】\n"+special;
 $("layerBody").textContent=body;
 $("layerSpecial").textContent=special;
-$("layerEcho").textContent="AI 生成 · 模型："+a.model+(extra?(" · 已按您的补充要求："+extra):"");
+$("layerEcho").textContent="AI 生成 · 模型："+res.model+(extra?(" · 已按您的补充要求："+extra):"");
 $("layerResult").classList.add("show");
 $("layerResult").scrollIntoView({behavior:"smooth"});
 addHistory("分层作业（AI）","《"+lesson+"》分层作业");
@@ -996,11 +1019,10 @@ extra?("老师的补充要求（必须执行）："+extra+"。"):"",
 ].filter(Boolean).join("\n");
 var btn=$("genCopyBtn");
 setBusy(btn,true);
-callModel(prompt,2500).then(function(text){
-var a=aiSettings();
-lastCopy=type+" · "+topic+"\nAI 生成 · 模型："+a.model+"\n\n"+text;
+callModel(prompt,2500,function(){btn.textContent="主模型繁忙，正在换备用模型重试…";}).then(function(res){
+lastCopy=type+" · "+topic+"\nAI 生成 · 模型："+res.model+"\n\n"+res.text;
 $("copyBody").textContent=lastCopy;
-$("copyEcho").textContent="AI 生成 · 模型："+a.model+(extra?(" · 已按您的补充要求："+extra):"");
+$("copyEcho").textContent="AI 生成 · 模型："+res.model+(extra?(" · 已按您的补充要求："+extra):"");
 $("copyResult").classList.add("show");
 $("copyResult").scrollIntoView({behavior:"smooth"});
 addHistory("班级文案（AI）",type+"："+topic);
